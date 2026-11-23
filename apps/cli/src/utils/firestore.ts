@@ -43,6 +43,15 @@ export async function upsertEncounter(
   await encountersRef(db).doc(encounterId).set(data, { merge: true });
 }
 
+/** Overwrites the encounter document, dropping fields `data` doesn't have. */
+export async function replaceEncounter(
+  db: Firestore,
+  encounterId: string,
+  data: EncounterDocument,
+): Promise<void> {
+  await encountersRef(db).doc(encounterId).set(data);
+}
+
 export async function getAllProgPoints(
   db: Firestore,
   encounterId: string,

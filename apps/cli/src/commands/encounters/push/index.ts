@@ -11,8 +11,8 @@ import {
   readEncounterYaml,
 } from '../../../utils/encounter-yaml.ts';
 import {
+  replaceEncounter,
   replaceProgPoints,
-  upsertEncounter,
 } from '../../../utils/firestore.ts';
 import { REPO_ROOT } from '../../../utils/repo-root.ts';
 
@@ -35,7 +35,7 @@ async function pushEncounter(
   db: Firestore,
   config: EncounterYamlConfig,
 ): Promise<void> {
-  const encounterData: Partial<EncounterDocument> = {
+  const encounterData: EncounterDocument = {
     name: config.name,
     description: config.description,
     active: config.active,
@@ -44,17 +44,12 @@ async function pushEncounter(
     ...(config.fflogsEncounterIds !== undefined && {
       fflogsEncounterIds: config.fflogsEncounterIds,
     }),
-    ...(config.progPartyThreshold !== undefined && {
-      progPartyThreshold: config.progPartyThreshold,
-    }),
-    ...(config.clearPartyThreshold !== undefined && {
-      clearPartyThreshold: config.clearPartyThreshold,
-    }),
+    clearPartyThreshold: config.clearPartyThreshold,
   };
 
-  await upsertEncounter(db, config.id, encounterData);
+  await replaceEncounter(db, config.id, encounterData);
 
-  const progPoints = (config.progPoints ?? []).map((pp, i) => ({
+  const progPoints = config.progPoints.map((pp, i) => ({
     ...pp,
     order: i,
   }));
@@ -81,7 +76,7 @@ async function pushWithConfirmation(
 
   try {
     await pushEncounter(db, config);
-    const count = config.progPoints?.length ?? 0;
+    const count = config.progPoints.length;
     spinner.stop(`Pushed ${config.id} (${count} prog points)`);
     return true;
   } catch (error) {
@@ -115,7 +110,7 @@ async function runPush(
 
   if (opts.dryRun) {
     for (const config of configs) {
-      const count = config.progPoints?.length ?? 0;
+      const count = config.progPoints.length;
       clack.log.info(`Would push: ${config.id} (${count} prog points)`);
     }
     clack.outro('Dry-run complete — no changes applied.');

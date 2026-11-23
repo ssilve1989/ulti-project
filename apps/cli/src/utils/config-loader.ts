@@ -1,29 +1,29 @@
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
-import { PartyStatus } from '@ulti-project/shared';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
+import { validateClearThreshold } from './encounter-yaml.ts';
 
 const ProgPointSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
-  partyStatus: z.enum(PartyStatus),
 });
 
-const EncounterConfigSchema = z.object({
-  id: z
-    .string()
-    .min(1)
-    .regex(/^[A-Z_]+$/, 'id must be uppercase letters and underscores only'),
-  name: z.string().min(1),
-  description: z.string().min(1),
-  mode: z.enum(['legacy', 'ultimate', 'savage']),
-  emoji: z.string().optional(),
-  fflogsEncounterIds: z.array(z.number().int().positive()).optional(),
-  progPoints: z.array(ProgPointSchema).optional(),
-  progPartyThreshold: z.string().optional(),
-  clearPartyThreshold: z.string().optional(),
-});
+const EncounterConfigSchema = z
+  .object({
+    id: z
+      .string()
+      .min(1)
+      .regex(/^[A-Z_]+$/, 'id must be uppercase letters and underscores only'),
+    name: z.string().min(1),
+    description: z.string().min(1),
+    mode: z.enum(['legacy', 'ultimate', 'savage']),
+    emoji: z.string().optional(),
+    fflogsEncounterIds: z.array(z.number().int().positive()).optional(),
+    progPoints: z.array(ProgPointSchema).min(1),
+    clearPartyThreshold: z.string().min(1),
+  })
+  .superRefine(validateClearThreshold);
 
 export type EncounterConfig = z.infer<typeof EncounterConfigSchema>;
 
@@ -50,25 +50,5 @@ export function loadEncounterConfig(filePath: string): EncounterConfig {
     throw new Error(`Invalid encounter config:\n${issues}`);
   }
 
-  const config = result.data;
-
-  // Validate threshold references point to defined prog points
-  if (config.progPoints && config.progPartyThreshold) {
-    const ids = config.progPoints.map((p) => p.id);
-    if (!ids.includes(config.progPartyThreshold)) {
-      throw new Error(
-        `progPartyThreshold '${config.progPartyThreshold}' does not match any prog point id`,
-      );
-    }
-  }
-  if (config.progPoints && config.clearPartyThreshold) {
-    const ids = config.progPoints.map((p) => p.id);
-    if (!ids.includes(config.clearPartyThreshold)) {
-      throw new Error(
-        `clearPartyThreshold '${config.clearPartyThreshold}' does not match any prog point id`,
-      );
-    }
-  }
-
-  return config;
+  return result.data;
 }

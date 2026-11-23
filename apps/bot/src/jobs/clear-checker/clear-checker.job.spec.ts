@@ -69,7 +69,13 @@ function createSignup(
 }
 
 function activeEncounter(id: Encounter) {
-  return { id, name: id, description: id, active: true };
+  return {
+    id,
+    name: id,
+    description: id,
+    active: true,
+    clearPartyThreshold: 'P1',
+  };
 }
 
 describe('ClearCheckerJob', () => {

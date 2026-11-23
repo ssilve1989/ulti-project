@@ -1,6 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PartyStatus } from '@ulti-project/shared';
 import { parse as parseYaml, stringify } from 'yaml';
 import { z } from 'zod';
 
@@ -10,25 +9,39 @@ const YAML_SCHEMA_HEADER =
 const EncounterYamlProgPointSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
-  partyStatus: z.enum(PartyStatus),
   active: z.boolean(),
 });
 
-const EncounterYamlConfigSchema = z.object({
-  id: z
-    .string()
-    .min(1)
-    .regex(/^[A-Z_]+$/, 'id must be uppercase letters and underscores only'),
-  name: z.string().min(1),
-  description: z.string().min(1),
-  mode: z.enum(['legacy', 'ultimate', 'savage']).optional(),
-  active: z.boolean(),
-  emoji: z.string().optional(),
-  fflogsEncounterIds: z.array(z.number().int().positive()).optional(),
-  progPoints: z.array(EncounterYamlProgPointSchema).optional(),
-  progPartyThreshold: z.string().optional(),
-  clearPartyThreshold: z.string().optional(),
-});
+/** Fails validation when `clearPartyThreshold` names no prog point. */
+export function validateClearThreshold(
+  config: { progPoints: { id: string }[]; clearPartyThreshold: string },
+  ctx: z.RefinementCtx,
+): void {
+  if (!config.progPoints.some((p) => p.id === config.clearPartyThreshold)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['clearPartyThreshold'],
+      message: `clearPartyThreshold '${config.clearPartyThreshold}' does not match any prog point id`,
+    });
+  }
+}
+
+const EncounterYamlConfigSchema = z
+  .object({
+    id: z
+      .string()
+      .min(1)
+      .regex(/^[A-Z_]+$/, 'id must be uppercase letters and underscores only'),
+    name: z.string().min(1),
+    description: z.string().min(1),
+    mode: z.enum(['legacy', 'ultimate', 'savage']).optional(),
+    active: z.boolean(),
+    emoji: z.string().optional(),
+    fflogsEncounterIds: z.array(z.number().int().positive()).optional(),
+    progPoints: z.array(EncounterYamlProgPointSchema).min(1),
+    clearPartyThreshold: z.string().min(1),
+  })
+  .superRefine(validateClearThreshold);
 
 export type EncounterYamlConfig = z.infer<typeof EncounterYamlConfigSchema>;
 

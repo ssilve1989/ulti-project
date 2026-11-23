@@ -6,7 +6,7 @@ import type {
 import { PartyStatus } from '@ulti-project/shared';
 import { beforeEach, describe, expect, it, type Mocked } from 'vitest';
 import { EncountersCollection } from '../firebase/collections/encounters-collection.js';
-import { createAutoMock } from '../test-utils/mock-factory.js';
+import { createAutoMock, partialMock } from '../test-utils/mock-factory.js';
 import { EncountersService } from './encounters.service.js';
 
 describe('EncountersService', () => {
@@ -88,7 +88,14 @@ describe('EncountersService', () => {
     });
 
     it('throws when the encounter has no clear party threshold', async () => {
-      givenEncounter({ ...encounter, clearPartyThreshold: undefined });
+      // an encounter doc written before thresholds were required
+      givenEncounter(
+        partialMock<EncounterDocument>({
+          name: 'Test',
+          description: 'Test',
+          active: true,
+        }),
+      );
 
       await expect(
         service.getPartyStatusForProgPoint('E', 'P1'),
@@ -159,6 +166,7 @@ describe('EncountersService', () => {
         name: 'Test Encounter',
         description: 'Test Description',
         active: true,
+        clearPartyThreshold: 'P1',
       };
       mockEncountersCollection.getEncounter.mockResolvedValue(mockEncounter);
 

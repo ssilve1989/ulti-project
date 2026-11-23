@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PartyStatus } from '@ulti-project/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { stringify } from 'yaml';
 import {
   type EncounterYamlConfig,
   readEncounterYaml,
@@ -28,12 +28,18 @@ const sampleConfig: EncounterYamlConfig = {
     {
       id: 'P2 Party Synergy',
       label: 'Phase 2: Party Synergy',
-      partyStatus: PartyStatus.EarlyProgParty,
       active: true,
     },
   ],
-  progPartyThreshold: 'P2 Party Synergy',
+  clearPartyThreshold: 'P2 Party Synergy',
 };
+
+/** Writes `config` as YAML, bypassing the writer so invalid shapes can be stored. */
+function writeRawYaml(config: object): string {
+  const filePath = join(TMP_DIR, 'raw.yaml');
+  writeFileSync(filePath, stringify(config));
+  return filePath;
+}
 
 describe('writeEncounterYaml', () => {
   it('writes a file with schema header', () => {
@@ -62,8 +68,29 @@ describe('readEncounterYaml', () => {
     expect(result.name).toBe('[TOP] The Omega Protocol');
     expect(result.active).toBe(true);
     expect(result.progPoints).toHaveLength(1);
-    expect(result.progPoints![0].partyStatus).toBe(PartyStatus.EarlyProgParty);
-    expect(result.progPartyThreshold).toBe('P2 Party Synergy');
+    expect(result.clearPartyThreshold).toBe('P2 Party Synergy');
+  });
+
+  it('rejects a file without a clear party threshold', () => {
+    const { clearPartyThreshold: _, ...withoutThreshold } = sampleConfig;
+
+    expect(() => readEncounterYaml(writeRawYaml(withoutThreshold))).toThrow(
+      'clearPartyThreshold',
+    );
+  });
+
+  it('rejects a clear party threshold that names no prog point', () => {
+    expect(() =>
+      readEncounterYaml(
+        writeRawYaml({ ...sampleConfig, clearPartyThreshold: 'MISSING' }),
+      ),
+    ).toThrow("clearPartyThreshold 'MISSING' does not match any prog point id");
+  });
+
+  it('rejects a file with no prog points', () => {
+    expect(() =>
+      readEncounterYaml(writeRawYaml({ ...sampleConfig, progPoints: [] })),
+    ).toThrow('progPoints');
   });
 
   it('throws on invalid content', () => {

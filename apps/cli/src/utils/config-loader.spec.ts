@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PartyStatus } from '@ulti-project/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { loadEncounterConfig } from './config-loader.ts';
@@ -29,10 +28,9 @@ const validConfig = {
   description: 'Dragonsong Reprise',
   mode: 'ultimate',
   progPoints: [
-    { id: 'P1', label: 'Phase 1', partyStatus: PartyStatus.EarlyProgParty },
-    { id: 'P2', label: 'Phase 2', partyStatus: PartyStatus.ProgParty },
+    { id: 'P1', label: 'Phase 1' },
+    { id: 'P2', label: 'Phase 2' },
   ],
-  progPartyThreshold: 'P1',
   clearPartyThreshold: 'P2',
 };
 
@@ -75,16 +73,6 @@ describe('loadEncounterConfig', () => {
     );
   });
 
-  it('throws when progPartyThreshold references non-existent prog point', () => {
-    const filePath = writeConfig(
-      'enc.json',
-      JSON.stringify({ ...validConfig, progPartyThreshold: 'MISSING' }),
-    );
-    expect(() => loadEncounterConfig(filePath)).toThrow(
-      "progPartyThreshold 'MISSING' does not match any prog point id",
-    );
-  });
-
   it('throws when clearPartyThreshold references non-existent prog point', () => {
     const filePath = writeConfig(
       'enc.json',
@@ -95,23 +83,25 @@ describe('loadEncounterConfig', () => {
     );
   });
 
-  it('allows config without progPoints or thresholds', () => {
-    const minimal = {
-      id: 'DSR',
-      name: '[DSR] Dragonsong',
-      description: 'Dragonsong Reprise',
-      mode: 'ultimate',
-    };
-    const filePath = writeConfig('enc.json', JSON.stringify(minimal));
-    const result = loadEncounterConfig(filePath);
-    expect(result.id).toBe('DSR');
-    expect(result.progPoints).toBeUndefined();
+  it('throws when clearPartyThreshold is missing', () => {
+    const { clearPartyThreshold: _, ...withoutThreshold } = validConfig;
+    const filePath = writeConfig('enc.json', JSON.stringify(withoutThreshold));
+
+    expect(() => loadEncounterConfig(filePath)).toThrow('clearPartyThreshold');
   });
 
-  it('allows thresholds when they match prog point ids', () => {
+  it('throws when there are no prog points', () => {
+    const filePath = writeConfig(
+      'enc.json',
+      JSON.stringify({ ...validConfig, progPoints: [] }),
+    );
+
+    expect(() => loadEncounterConfig(filePath)).toThrow('progPoints');
+  });
+
+  it('allows a clear threshold that matches a prog point id', () => {
     const filePath = writeConfig('enc.json', JSON.stringify(validConfig));
     const result = loadEncounterConfig(filePath);
-    expect(result.progPartyThreshold).toBe('P1');
     expect(result.clearPartyThreshold).toBe('P2');
   });
 });

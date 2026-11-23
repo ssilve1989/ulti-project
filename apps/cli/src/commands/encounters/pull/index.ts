@@ -43,6 +43,10 @@ async function runPull(db: Firestore): Promise<void> {
     try {
       const progPoints = await getAllProgPoints(db, enc.id);
 
+      if (!enc.clearPartyThreshold) {
+        throw new Error(`Encounter ${enc.id} has no clearPartyThreshold set`);
+      }
+
       const yamlConfig: EncounterYamlConfig = {
         id: enc.id,
         name: enc.name,
@@ -53,16 +57,10 @@ async function runPull(db: Firestore): Promise<void> {
         ...(enc.fflogsEncounterIds !== undefined && {
           fflogsEncounterIds: enc.fflogsEncounterIds,
         }),
-        ...(enc.progPartyThreshold !== undefined && {
-          progPartyThreshold: enc.progPartyThreshold,
-        }),
-        ...(enc.clearPartyThreshold !== undefined && {
-          clearPartyThreshold: enc.clearPartyThreshold,
-        }),
-        progPoints: progPoints.map(({ id, label, partyStatus, active }) => ({
+        clearPartyThreshold: enc.clearPartyThreshold,
+        progPoints: progPoints.map(({ id, label, active }) => ({
           id,
           label,
-          partyStatus,
           active,
         })),
       };

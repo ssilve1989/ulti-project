@@ -3,34 +3,26 @@ id: UWU
 name: "[UwU] The Weapons Refrain"
 description: "[UwU] The Weapons Refrain"
 active: true
-progPartyThreshold: Titan
 clearPartyThreshold: Titan
 progPoints:
   - id: Ifrit
     label: "Phase 2: Ifrit"
-    partyStatus: Early Prog Party
     active: false
   - id: Titan
     label: "Phase 3: Titan"
-    partyStatus: Clear Party
     active: true
   - id: Predation
     label: "Phase 4: Predation"
-    partyStatus: Clear Party
     active: true
   - id: Annihilation
     label: "Phase 4: Annihilation"
-    partyStatus: Clear Party
     active: true
   - id: Suppression
     label: "Phase 4: Suppression"
-    partyStatus: Clear Party
     active: true
   - id: Primal Roulette
     label: "Phase 4: Primal Roulette"
-    partyStatus: Clear Party
     active: true
   - id: Enrage
     label: "Phase 4: Enrage"
-    partyStatus: Clear Party
     active: true
