@@ -71,7 +71,6 @@ function seedProgPoints(flow: FlowApp): void {
     flow.db.seed(`encounters/${encounter}/prog-points/${id}`, {
       id,
       label,
-      partyStatus: PartyStatus.ProgParty,
       order,
       active,
     });

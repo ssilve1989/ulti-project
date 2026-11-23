@@ -31,233 +31,76 @@ describe('EncountersService', () => {
   });
 
   describe('getPartyStatusForProgPoint', () => {
-    const mockProgPoints: ProgPointDocument[] = [
+    // stored partyStatus contradicts the threshold on purpose: it must be ignored
+    const progPoints: ProgPointDocument[] = [
       {
-        id: 'early1',
-        label: 'Early Point 1',
-        partyStatus: PartyStatus.EarlyProgParty,
+        id: 'P1',
+        label: 'Phase 1',
+        partyStatus: PartyStatus.ClearParty,
         order: 0,
         active: true,
       },
       {
-        id: 'early2',
-        label: 'Early Point 2',
-        partyStatus: PartyStatus.EarlyProgParty,
+        id: 'P2',
+        label: 'Phase 2',
+        partyStatus: PartyStatus.ProgParty,
         order: 1,
-        active: true,
+        active: false,
       },
       {
-        id: 'prog1',
-        label: 'Prog Point 1',
+        id: 'P3',
+        label: 'Phase 3',
         partyStatus: PartyStatus.ProgParty,
         order: 2,
         active: true,
       },
-      {
-        id: 'prog2',
-        label: 'Prog Point 2',
-        partyStatus: PartyStatus.ProgParty,
-        order: 3,
-        active: true,
-      },
-      {
-        id: 'clear1',
-        label: 'Clear Point 1',
-        partyStatus: PartyStatus.ClearParty,
-        order: 4,
-        active: true,
-      },
-      {
-        id: 'clear2',
-        label: 'Clear Point 2',
-        partyStatus: PartyStatus.ClearParty,
-        order: 5,
-        active: true,
-      },
     ];
 
-    it('should throw error for non-existent prog point', async () => {
-      mockEncountersCollection.getProgPoints.mockResolvedValue([]);
+    function givenEncounter(encounter: EncounterDocument | undefined) {
+      mockEncountersCollection.getEncounter.mockResolvedValue(encounter);
+      mockEncountersCollection.getAllProgPoints.mockResolvedValue(progPoints);
+    }
+
+    const encounter: EncounterDocument = {
+      name: 'Test',
+      description: 'Test',
+      active: true,
+      clearPartyThreshold: 'P2',
+    };
+
+    it('returns Prog Party for a prog point before the clear threshold', async () => {
+      givenEncounter(encounter);
+
+      await expect(service.getPartyStatusForProgPoint('E', 'P1')).resolves.toBe(
+        PartyStatus.ProgParty,
+      );
+    });
+
+    it('returns Clear Party from the clear threshold onward, even when the threshold point is inactive', async () => {
+      givenEncounter(encounter);
+
+      await expect(service.getPartyStatusForProgPoint('E', 'P2')).resolves.toBe(
+        PartyStatus.ClearParty,
+      );
+      await expect(service.getPartyStatusForProgPoint('E', 'P3')).resolves.toBe(
+        PartyStatus.ClearParty,
+      );
+    });
+
+    it('throws when the encounter has no clear party threshold', async () => {
+      givenEncounter({ ...encounter, clearPartyThreshold: undefined });
 
       await expect(
-        service.getPartyStatusForProgPoint('test-encounter', 'non-existent'),
-      ).rejects.toThrow(
-        'Prog point not found: non-existent for encounter: test-encounter',
-      );
+        service.getPartyStatusForProgPoint('E', 'P1'),
+      ).rejects.toThrow(/clearPartyThreshold/);
     });
 
-    it('should fall back to prog point party status when no thresholds are configured', async () => {
-      const mockEncounter: EncounterDocument = {
-        name: 'Test Encounter',
-        description: 'Test Description',
-        active: true,
-        // No thresholds configured
-      };
+    it('throws when the encounter does not exist', async () => {
+      givenEncounter(undefined);
 
-      mockEncountersCollection.getEncounter.mockResolvedValue(mockEncounter);
-      mockEncountersCollection.getProgPoints.mockResolvedValue(mockProgPoints);
-
-      const result = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'prog1',
-      );
-
-      expect(result).toBe(PartyStatus.ProgParty);
-    });
-
-    it('should fall back to prog point party status when encounter does not exist', async () => {
-      mockEncountersCollection.getEncounter.mockResolvedValue(undefined);
-      mockEncountersCollection.getProgPoints.mockResolvedValue(mockProgPoints);
-
-      const result = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'clear1',
-      );
-
-      expect(result).toBe(PartyStatus.ClearParty);
-    });
-
-    it('should use threshold-based determination when thresholds are configured', async () => {
-      const mockEncounter: EncounterDocument = {
-        name: 'Test Encounter',
-        description: 'Test Description',
-        active: true,
-        progPartyThreshold: 'prog1', // order: 2
-        clearPartyThreshold: 'clear1', // order: 4
-      };
-
-      mockEncountersCollection.getEncounter.mockResolvedValue(mockEncounter);
-      mockEncountersCollection.getProgPoints.mockResolvedValue(mockProgPoints);
-
-      // Test early prog party (before prog threshold)
-      const earlyResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'early1',
-      );
-      expect(earlyResult).toBe(PartyStatus.EarlyProgParty);
-
-      // Test prog party (at prog threshold)
-      const progResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'prog1',
-      );
-      expect(progResult).toBe(PartyStatus.ProgParty);
-
-      // Test prog party (between prog and clear threshold)
-      const progResult2 = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'prog2',
-      );
-      expect(progResult2).toBe(PartyStatus.ProgParty);
-
-      // Test clear party (at clear threshold)
-      const clearResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'clear1',
-      );
-      expect(clearResult).toBe(PartyStatus.ClearParty);
-
-      // Test clear party (after clear threshold)
-      const clearResult2 = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'clear2',
-      );
-      expect(clearResult2).toBe(PartyStatus.ClearParty);
-    });
-
-    it('should return prog point direct party status', async () => {
-      mockEncountersCollection.getProgPoints.mockResolvedValue(mockProgPoints);
-
-      // Should return the direct party status from each prog point
-      const earlyResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'early1',
-      );
-      expect(earlyResult).toBe(PartyStatus.EarlyProgParty);
-
-      const progResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'prog1',
-      );
-      expect(progResult).toBe(PartyStatus.ProgParty);
-
-      const clearResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'clear1',
-      );
-      expect(clearResult).toBe(PartyStatus.ClearParty);
-    });
-
-    it('should return prog point direct party status regardless of thresholds', async () => {
-      mockEncountersCollection.getProgPoints.mockResolvedValue(mockProgPoints);
-
-      // Should return the direct party status from each prog point
-      const earlyResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'early1',
-      );
-      expect(earlyResult).toBe(PartyStatus.EarlyProgParty);
-
-      const progResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'prog1',
-      );
-      expect(progResult).toBe(PartyStatus.ProgParty);
-
-      const clearResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'clear1',
-      );
-      expect(clearResult).toBe(PartyStatus.ClearParty);
-    });
-
-    it('should return direct party status from unsorted prog points', async () => {
-      const unsortedProgPoints: ProgPointDocument[] = [
-        {
-          id: 'point3',
-          label: 'Point 3',
-          partyStatus: PartyStatus.ProgParty,
-          order: 2,
-          active: true,
-        },
-        {
-          id: 'point1',
-          label: 'Point 1',
-          partyStatus: PartyStatus.EarlyProgParty,
-          order: 0,
-          active: true,
-        },
-        {
-          id: 'point2',
-          label: 'Point 2',
-          partyStatus: PartyStatus.EarlyProgParty,
-          order: 1,
-          active: true,
-        },
-      ];
-
-      mockEncountersCollection.getProgPoints.mockResolvedValue(
-        unsortedProgPoints,
-      );
-
-      // Should return the direct party status from each prog point
-      const earlyResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'point1',
-      );
-      expect(earlyResult).toBe(PartyStatus.EarlyProgParty);
-
-      const progResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'point2',
-      );
-      expect(progResult).toBe(PartyStatus.EarlyProgParty);
-
-      const clearResult = await service.getPartyStatusForProgPoint(
-        'test-encounter',
-        'point3',
-      );
-      expect(clearResult).toBe(PartyStatus.ProgParty);
+      await expect(
+        service.getPartyStatusForProgPoint('E', 'P1'),
+      ).rejects.toThrow(/not found/i);
     });
   });
 
@@ -295,18 +138,9 @@ describe('EncountersService', () => {
         'test-encounter',
       );
       expect(result).toEqual({
-        test1: {
-          label: 'Test Point 1',
-          partyStatus: PartyStatus.EarlyProgParty,
-        },
-        test2: {
-          label: 'Test Point 2',
-          partyStatus: PartyStatus.ProgParty,
-        },
-        test3: {
-          label: 'Test Point 3',
-          partyStatus: PartyStatus.ClearParty,
-        },
+        test1: { label: 'Test Point 1' },
+        test2: { label: 'Test Point 2' },
+        test3: { label: 'Test Point 3' },
       });
     });
 
