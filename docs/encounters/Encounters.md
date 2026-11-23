@@ -19,10 +19,12 @@ Encounter identity lives entirely in TypeScript source files:
 
 Firestore stores per-encounter data that the code doesn't know at compile time:
 
-| Collection                        | Fields                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------ |
-| `encounters/{id}`                 | `name`, `description`, `active`, `progPartyThreshold?`, `clearPartyThreshold?` |
-| `encounters/{id}/progPoints/{id}` | `id`, `label`, `partyStatus`, `order`, `active`                                |
+| Collection                        | Fields                                                 |
+| --------------------------------- | ------------------------------------------------------ |
+| `encounters/{id}`                 | `name`, `description`, `active`, `clearPartyThreshold` |
+| `encounters/{id}/progPoints/{id}` | `id`, `label`, `order`, `active`                       |
+
+A prog point's party status is derived, not stored: at or after `clearPartyThreshold` (by `order`) it is Clear Party, before it Prog Party.
 
 Encounter documents must be seeded manually or via the Discord `/encounters` admin command. There was no bulk export/import mechanism.
 
@@ -32,7 +34,6 @@ Available to admins in-server:
 
 | Subcommand           | What it does                                      |
 | -------------------- | ------------------------------------------------- |
-| `set-thresholds`     | Set `progPartyThreshold` / `clearPartyThreshold`  |
 | `manage-prog-points` | Add, edit, reorder, toggle, or delete prog points |
 | `view`               | Display encounter config                          |
 
@@ -87,7 +88,7 @@ The pull/push pair treats `data/encounters/*.yaml` as a portable representation 
 **`pnpm cli encounters push [--dry-run] [--yes] [encounter-id]`**
 
 - Reads and validates YAML files against the `EncounterYamlConfig` schema
-- For each encounter: upserts the Firestore document, clears all existing prog points, re-seeds from the YAML array in order
+- For each encounter: replaces the Firestore document, clears all existing prog points, re-seeds from the YAML array in order
 - `--dry-run` validates and prints what would change, no writes
 - `--yes` skips per-encounter confirmation prompts
 
@@ -102,20 +103,16 @@ active: true
 emoji: "1314628063782506506"
 fflogsEncounterIds:
   - 1002
-progPartyThreshold: P2_TRANSITION
 clearPartyThreshold: ENRAGE
 progPoints:
   - id: P1_ADDS
     label: Phase 1 Adds
-    partyStatus: prog
     active: true
   - id: P2_TRANSITION
     label: Phase 2 Transition
-    partyStatus: prog
     active: true
   - id: ENRAGE
     label: Enrage
-    partyStatus: clear
     active: true
 ```
 

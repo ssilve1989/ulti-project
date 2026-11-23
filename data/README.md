@@ -14,13 +14,11 @@ Example fields:
 - `name`: Display name for the encounter
 - `description`: Encounter description
 - `active`: Whether this encounter is currently active
-- `progPoints`: Array of progression milestones, each with:
+- `progPoints`: Array of progression milestones (at least one), in order, each with:
   - `id`: Unique ID for the progression point
   - `label`: Display label (e.g., "Phase 2: Adds")
-  - `partyStatus`: Party status category (Early Prog Party | Prog Party | Clear Party | Cleared)
   - `active`: Whether this prog point is currently tracked
-- `progPartyThreshold`: Which progression point defines a "prog party"
-- `clearPartyThreshold`: Which progression point defines a "clear party"
+- `clearPartyThreshold` (required): The first prog point of the clear party. Points from it onward are Clear Party, points before it Prog Party; party status is derived from this, never stored per point
 
 ### 2. Validate & Sync to Firestore
 

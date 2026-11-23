@@ -31,7 +31,8 @@ describe('EncountersService', () => {
   });
 
   describe('getPartyStatusForProgPoint', () => {
-    // stored partyStatus contradicts the threshold on purpose: it must be ignored
+    // docs pushed before this change still carry a stored partyStatus;
+    // it contradicts the threshold on purpose: it must be ignored
     const progPoints: ProgPointDocument[] = [
       {
         id: 'P1',
@@ -117,21 +118,18 @@ describe('EncountersService', () => {
         {
           id: 'test1',
           label: 'Test Point 1',
-          partyStatus: PartyStatus.EarlyProgParty,
           order: 0,
           active: true,
         },
         {
           id: 'test2',
           label: 'Test Point 2',
-          partyStatus: PartyStatus.ProgParty,
           order: 1,
           active: true,
         },
         {
           id: 'test3',
           label: 'Test Point 3',
-          partyStatus: PartyStatus.ClearParty,
           order: 2,
           active: true,
         },
@@ -183,7 +181,6 @@ describe('EncountersService', () => {
         {
           id: 'test1',
           label: 'Test 1',
-          partyStatus: PartyStatus.ProgParty,
           order: 0,
           active: true,
         },
