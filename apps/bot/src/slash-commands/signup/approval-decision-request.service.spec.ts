@@ -200,7 +200,7 @@ describe('ApprovalDecisionRequestService', () => {
     it('flags the selected prog point as the menu default so it stays visible after re-render', async () => {
       const { fake, collect } = buildFakeCollector();
       const message = buildMessage(fake);
-      service['collectDecision'](message, reviewer, selectRow);
+      void service['collectDecision'](message, reviewer, selectRow);
 
       await collect(buildSelectInteraction('point-a'));
 
