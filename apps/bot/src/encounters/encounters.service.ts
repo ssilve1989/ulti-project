@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  EncounterDocument,
-  ProgPointDocument,
-  ProgPointOption,
+import {
+  type DerivedPartyStatus,
+  derivePartyStatus,
+  type EncounterDocument,
+  type ProgPointDocument,
+  type ProgPointOption,
 } from '@ulti-project/shared';
-import { PartyStatus } from '@ulti-project/shared';
 import { EncountersCollection } from '../firebase/collections/encounters-collection.js';
 
 @Injectable()
@@ -26,10 +27,7 @@ export class EncountersService {
 
     return progPoints.reduce<Record<string, ProgPointOption>>(
       (acc, progPoint) => {
-        acc[progPoint.id] = {
-          label: progPoint.label,
-          partyStatus: progPoint.partyStatus,
-        };
+        acc[progPoint.id] = { label: progPoint.label };
         return acc;
       },
       {},
@@ -45,24 +43,26 @@ export class EncountersService {
   public async getPartyStatusForProgPoint(
     encounterId: string,
     progPointId: string,
-  ): Promise<PartyStatus> {
-    const progPoints = await this.getProgPoints(encounterId);
+  ): Promise<DerivedPartyStatus> {
+    const [encounter, progPoints] = await Promise.all([
+      this.getEncounter(encounterId),
+      this.getAllProgPoints(encounterId),
+    ]);
 
-    const progPoint = progPoints.find((p) => p.id === progPointId);
-    if (!progPoint) {
+    if (!encounter) {
+      throw new Error(`Encounter not found: ${encounterId}`);
+    }
+
+    if (!encounter.clearPartyThreshold) {
       throw new Error(
-        `Prog point not found: ${progPointId} for encounter: ${encounterId}`,
+        `Encounter ${encounterId} has no clearPartyThreshold set`,
       );
     }
 
-    if (!progPoint.partyStatus) {
-      throw new Error(
-        `Party status not defined for prog point: ${progPointId} in encounter: ${encounterId}`,
-      );
-    }
-
-    // Always use the prog point's direct party status when available
-    // This represents the intended party type for the specific progression milestone
-    return progPoint.partyStatus;
+    return derivePartyStatus(
+      progPoints,
+      encounter.clearPartyThreshold,
+      progPointId,
+    );
   }
 }

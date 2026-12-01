@@ -86,16 +86,15 @@ function givenAGuild(flow: FlowApp): void {
   flow.discord.addMember(REVIEWER);
   flow.discord.addMember(SOMEONE_ELSE);
   flow.db.seed(`settings/${GUILD}`, SETTINGS);
-  const progPoint = (id: string, partyStatus: PartyStatus, order: number) =>
+  const progPoint = (id: string, order: number) =>
     flow.db.seed(`encounters/${Encounter.DMU}/prog-points/${id}`, {
       id,
       label: `${id} label`,
-      partyStatus,
       order,
       active: true,
     });
-  progPoint('P6', PartyStatus.ProgParty, 0);
-  progPoint('P7', PartyStatus.ClearParty, 1);
+  progPoint('P6', 0);
+  progPoint('P7', 1);
 }
 
 const it = base.extend<{ flow: FlowApp }>({

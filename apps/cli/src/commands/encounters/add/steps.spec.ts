@@ -1,4 +1,3 @@
-import { PartyStatus } from '@ulti-project/shared';
 import { describe, expect, it } from 'vitest';
 import type { EncounterConfig } from '../../../utils/config-loader.ts';
 import { buildSourceEdits } from './steps.ts';
@@ -8,6 +7,8 @@ const baseConfig: EncounterConfig = {
   name: '[DSR] Dragonsong Reprise',
   description: 'Dragonsong Reprise (Ultimate)',
   mode: 'ultimate',
+  progPoints: [{ id: 'P1', label: 'Phase 1' }],
+  clearPartyThreshold: 'P1',
 };
 
 describe('buildSourceEdits', () => {
@@ -50,10 +51,6 @@ describe('buildSourceEdits', () => {
       ...baseConfig,
       emoji: '789',
       fflogsEncounterIds: [42],
-      progPoints: [
-        { id: 'P1', label: 'Phase 1', partyStatus: PartyStatus.ProgParty },
-      ],
-      progPartyThreshold: 'P1',
     };
     const result = buildSourceEdits(config, 'TOP');
     expect(result.emoji).toBe('789');
