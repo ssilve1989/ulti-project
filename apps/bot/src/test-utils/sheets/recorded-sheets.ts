@@ -5,9 +5,12 @@ import { basename, dirname, join, relative } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 import { isEncounter } from '@ulti-project/shared';
-import nock, { type BackMode, type Definition } from 'nock';
+import nock from 'nock';
 import { expect } from 'vitest';
 import { createdRequest, HTTP_REQUEST_CREATED } from '../idle.js';
+
+type BackMode = nock.BackMode;
+type Definition = nock.Definition;
 
 /**
  * Google Sheets traffic in flow specs is recorded from the real shared test
