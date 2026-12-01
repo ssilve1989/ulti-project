@@ -41,8 +41,8 @@ catalog:
   "@nestjs/cqrs": ^12.1.3
   "@nestjs/testing": ^12.6.2
   "@sentry/cli": ^3.8.2
-  "@sentry/nestjs": ^11.10.0
-  "@sentry/profiling-node": ^11.10.0
+  "@sentry/nestjs": ^11.18.0
+  "@sentry/profiling-node": ^11.18.0
   "@types/node": ^26.6.11
   "@vitest/coverage-v8": ^5.1.2
   "@vitest/ui": ^5.1.2
