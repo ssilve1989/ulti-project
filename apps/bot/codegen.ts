@@ -12,7 +12,7 @@ const config: CodegenConfig = {
   },
   documents: ['src/**/*.graphql', 'src/fflogs/queries.ts'],
   ignoreNoDocuments: true,
-  emitLegacyCommonJSImports: false,
+  importExtension: '.js',
   generates: {
     './src/fflogs/graphql/schema.graphql': {
       plugins: ['schema-ast'],
