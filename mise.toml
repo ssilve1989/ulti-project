@@ -1,6 +1,6 @@
 [tools]
 pnpm = "12.17.0"
-node = "26.13.1"
+node = "26.14.0"
 docker-cli = "29.10.0"
 yamlfmt = "0.21.0"
 flyctl = "latest"
