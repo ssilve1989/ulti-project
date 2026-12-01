@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
 import { SentryTraced } from '@sentry/nestjs';
 import {
   type EncounterDocument,
@@ -9,6 +10,20 @@ import { CollectionReference, Firestore } from 'firebase-admin/firestore';
 import { InjectFirestore } from '../firebase.decorators.js';
 
 type CachedEncounter = EncounterDocument & { id: string };
+
+/**
+ * Counts every cached read, so we can see how often these reads happen and
+ * whether the caches are worth keeping. A miss is a Firestore read.
+ */
+function recordCacheRead(
+  data: 'encounter' | 'prog-points',
+  encounterId: string,
+  hit: boolean,
+): void {
+  Sentry.metrics.count('firestore.encounters.cache_read', 1, {
+    attributes: { data, encounter: encounterId, result: hit ? 'hit' : 'miss' },
+  });
+}
 
 @Injectable()
 class EncountersCollection {
@@ -45,6 +60,7 @@ class EncountersCollection {
   ): Promise<EncounterDocument | undefined> {
     const cacheKey = this.encounterCacheKey(encounterId);
     const cached = this.encounterCache.get(cacheKey);
+    recordCacheRead('encounter', encounterId, cached !== undefined);
 
     if (cached) {
       return { ...cached, id: encounterId };
@@ -76,6 +92,7 @@ class EncountersCollection {
   ): Promise<ProgPointDocument[]> {
     const cacheKey = this.progPointsCacheKey(encounterId);
     const cached = this.progPointsCache.get(cacheKey);
+    recordCacheRead('prog-points', encounterId, cached !== undefined);
 
     if (cached) {
       return cached;
