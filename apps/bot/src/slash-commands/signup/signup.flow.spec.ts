@@ -1884,6 +1884,23 @@ describe('Signup lifecycle', () => {
       });
     });
 
+    describe('and a clear-party player is later approved at a prog-party prog point', () => {
+      it.beforeEach(async ({ flow }) => {
+        await approve(flow, { progPoint: 'P7' });
+        await submitSignup(flow, 'confirm', { 'prog-point': 'P6' });
+        await approve(flow, { progPoint: 'P6' });
+      });
+
+      it('swaps the clear role for the prog role, and the prog point role for the new one', ({
+        flow,
+      }) => {
+        expect(flow.discord.rolesOf(PLAYER.id)).toEqual([
+          DMU_PROG_ROLE,
+          DMU_P6_ROLE,
+        ]);
+      });
+    });
+
     describe('and a prog-party player is later marked cleared', () => {
       it.beforeEach(async ({ flow }) => {
         await approve(flow, { progPoint: 'P6' });
