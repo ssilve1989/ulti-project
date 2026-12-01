@@ -48,7 +48,7 @@ catalog:
   "@vitest/ui": ^5.1.2
   commander: ^15.1.0
   commitizen: ^4.3.2
-  cron: ^4.4.0
+  cron: ^4.4.2
   discord.js: ^14.28.1
   firebase-admin: ^14.5.1
   graphql: ^16.15.0

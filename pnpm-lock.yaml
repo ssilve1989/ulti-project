@@ -256,8 +256,8 @@ catalogs:
       specifier: ^4.3.2
       version: 4.3.2
     cron:
-      specifier: ^4.4.0
-      version: 4.4.0
+      specifier: ^4.4.2
+      version: 4.4.2
     discord.js:
       specifier: ^14.28.1
       version: 14.28.1
@@ -388,7 +388,7 @@ importers:
         version: link:../../packages/shared
       cron:
         specifier: 'catalog:'
-        version: 4.4.0
+        version: 4.4.2
       discord.js:
         specifier: 'catalog:'
         version: 14.28.1
@@ -2703,8 +2703,8 @@ packages:
       typescript:
         optional: true
 
-  cron@4.4.0:
-    resolution: {integrity: sha512-fkdfq+b+AHI4cKdhZlppHveI/mgz2qpiYxcm+t5E5TsxX7QrLS1VE0+7GENEk9z0EeGPcpSciGv6ez24duWhwQ==}
+  cron@4.4.2:
+    resolution: {integrity: sha512-sXlg/D5CdX7M4q3isDCbBD3XCHXExr3yBFwfZ1xaSe/IUVd3DmsnVzeSRjLlJeohbK+j4UtdKmY9k735RMl5XQ==}
     engines: {node: '>=18.x'}
 
   cross-inspect@1.0.1:
@@ -6822,7 +6822,7 @@ snapshots:
     optionalDependencies:
       typescript: 7.0.2
 
-  cron@4.4.0:
+  cron@4.4.2:
     dependencies:
       '@types/luxon': 3.7.6
       luxon: 3.7.2
