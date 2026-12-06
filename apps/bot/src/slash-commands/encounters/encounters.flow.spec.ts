@@ -1,4 +1,4 @@
-import { Encounter, PartyStatus } from '@ulti-project/shared';
+import { Encounter } from '@ulti-project/shared';
 import { Colors, PermissionFlagsBits } from 'discord.js';
 import { test as base, describe, expect } from 'vitest';
 import { shown } from '../../test-utils/discord/fake-message.js';
@@ -33,33 +33,25 @@ const it = base.extend<{ flow: FlowApp }>({
 /** Stores DSR as the encounter migration writes it, with prog points in no particular order. */
 function seedDsr(
   flow: FlowApp,
-  thresholds: { progPartyThreshold?: string; clearPartyThreshold?: string },
+  { clearPartyThreshold }: { clearPartyThreshold?: string },
 ): void {
   flow.db.seed(`encounters/${Encounter.DSR}`, {
     name: 'Dragonsong Reprise',
     description: 'DSR',
     active: true,
-    ...thresholds,
+    ...(clearPartyThreshold !== undefined && { clearPartyThreshold }),
   });
-  const progPoint = (
-    id: string,
-    label: string,
-    partyStatus: PartyStatus,
-    order: number,
-    active = true,
-  ) =>
+  const progPoint = (id: string, label: string, order: number, active = true) =>
     flow.db.seed(`encounters/${Encounter.DSR}/prog-points/${id}`, {
       id,
       label,
-      partyStatus,
       order,
       active,
     });
-  progPoint('P6', 'Phase 6: Wroth Flames', PartyStatus.ClearParty, 3);
-  progPoint('P2', 'Phase 2: Thordan', PartyStatus.EarlyProgParty, 0);
-  progPoint('P3', 'Phase 3: Nidhogg', PartyStatus.ProgParty, 1);
-  progPoint('P4', 'Phase 4: Eyes', PartyStatus.ProgParty, 2, false);
-  progPoint('C', 'Cleared', PartyStatus.Cleared, 4);
+  progPoint('P6', 'Phase 6: Wroth Flames', 3);
+  progPoint('P2', 'Phase 2: Thordan', 0);
+  progPoint('P3', 'Phase 3: Nidhogg', 1);
+  progPoint('P4', 'Phase 4: Eyes', 2, false);
 }
 
 /** The admin runs `/encounters view` and the bot answers. */
@@ -81,56 +73,50 @@ const privateEmbed = (embed: object) => [
 
 describe('Encounters', () => {
   describe('when an admin views a configured encounter', () => {
-    /** DSR as seeded, with `thresholds` as its threshold fields show them. */
-    const dsrConfiguration = (thresholds: { prog: string; clear: string }) =>
-      privateEmbed({
-        title: 'Dragonsong Reprise Configuration',
-        description: 'Total prog points: 5',
-        fields: [
-          { name: '📈 Prog Party Threshold', value: thresholds.prog },
-          { name: '🎯 Clear Party Threshold', value: thresholds.clear },
-          {
-            name: '🟡 Early Prog Party (1)',
-            value: '• ✅ Phase 2: Thordan (P2)',
-            inline: false,
-          },
-          {
-            name: '🟠 Prog Party (2)',
-            value: '• ✅ Phase 3: Nidhogg (P3)\n• ❌ Phase 4: Eyes (P4)',
-            inline: false,
-          },
-          {
-            name: '🔴 Clear Party (1)',
-            value: '• ✅ Phase 6: Wroth Flames (P6)',
-            inline: false,
-          },
-          {
-            name: '✅ Cleared (1)',
-            value: '• ✅ Cleared (C)',
-            inline: false,
-          },
-        ],
-      });
-
-    it('shows its thresholds and its prog points by party, in order', async ({
+    it('shows its clear threshold and its prog points split by it, in order', async ({
       flow,
     }) => {
-      seedDsr(flow, { progPartyThreshold: 'P3', clearPartyThreshold: 'P6' });
+      // the threshold is an inactive prog point: it still splits the parties
+      seedDsr(flow, { clearPartyThreshold: 'P4' });
 
       expect(await viewEncounters(flow, Encounter.DSR)).toEqual(
-        dsrConfiguration({
-          prog: 'Phase 3: Nidhogg (P3)',
-          clear: 'Phase 6: Wroth Flames (P6)',
+        privateEmbed({
+          title: 'Dragonsong Reprise Configuration',
+          description: 'Total prog points: 4',
+          fields: [
+            {
+              name: '🎯 Clear Party Threshold',
+              value: 'Phase 4: Eyes (P4)',
+            },
+            {
+              name: '🟠 Prog Party (2)',
+              value: '• ✅ Phase 2: Thordan (P2)\n• ✅ Phase 3: Nidhogg (P3)',
+              inline: false,
+            },
+            {
+              name: '🔴 Clear Party (2)',
+              value: '• ❌ Phase 4: Eyes (P4)\n• ✅ Phase 6: Wroth Flames (P6)',
+              inline: false,
+            },
+          ],
         }),
       );
     });
+  });
 
-    it('says which thresholds are not set', async ({ flow }) => {
+  describe('when an admin views an encounter with no clear threshold', () => {
+    it('replies with a command error, privately, and reports it', async ({
+      flow,
+    }) => {
       seedDsr(flow, {});
 
-      expect(await viewEncounters(flow, Encounter.DSR)).toEqual(
-        dsrConfiguration({ prog: 'Not set', clear: 'Not set' }),
+      const replies = await viewEncounters(flow, Encounter.DSR);
+
+      expectCommandErrorReported(
+        flow,
+        'Encounter DSR has no clearPartyThreshold set',
       );
+      expect(replies).toEqual([commandErrorReply(flow, ADMIN.id)]);
     });
   });
 
@@ -140,11 +126,11 @@ describe('Encounters', () => {
         name: 'The Omega Protocol',
         description: 'TOP',
         active: true,
+        clearPartyThreshold: 'P5',
       });
       flow.db.seed(`encounters/${Encounter.TOP}/prog-points/P5`, {
         id: 'P5',
         label: 'Phase 5: Delta',
-        partyStatus: PartyStatus.ProgParty,
         order: 0,
         active: true,
       });
@@ -154,10 +140,12 @@ describe('Encounters', () => {
           title: 'The Omega Protocol Configuration',
           description: 'Total prog points: 1',
           fields: [
-            { name: '📈 Prog Party Threshold', value: 'Not set' },
-            { name: '🎯 Clear Party Threshold', value: 'Not set' },
             {
-              name: '🟠 Prog Party (1)',
+              name: '🎯 Clear Party Threshold',
+              value: 'Phase 5: Delta (P5)',
+            },
+            {
+              name: '🔴 Clear Party (1)',
               value: '• ✅ Phase 5: Delta (P5)',
               inline: false,
             },
@@ -211,7 +199,7 @@ describe('Encounters', () => {
             },
             {
               name: '✅ Configured DSR',
-              value: 'Dragonsong Reprise\nProg Points: 5',
+              value: 'Dragonsong Reprise\nProg Points: 4',
               inline: true,
             },
           ],
@@ -235,7 +223,6 @@ describe('Encounters', () => {
       flow.db.seed(`encounters/${Encounter.TOP}/prog-points/P5`, {
         id: 'P5',
         label: 'Phase 5: Delta',
-        partyStatus: PartyStatus.ProgParty,
         order: 0,
         active: true,
       });

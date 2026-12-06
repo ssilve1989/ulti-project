@@ -156,18 +156,17 @@ function givenAGuild(flow: FlowApp): void {
     name: 'DMU',
     description: 'Dancing Mad',
     active: true,
+    clearPartyThreshold: 'P7',
   });
   flow.db.seed(`encounters/${Encounter.DMU}/prog-points/P6`, {
     id: 'P6',
     label: 'P6 Enrage',
-    partyStatus: PartyStatus.ProgParty,
     order: 0,
     active: true,
   });
   flow.db.seed(`encounters/${Encounter.DMU}/prog-points/P7`, {
     id: 'P7',
     label: 'P7 Final Phase',
-    partyStatus: PartyStatus.ClearParty,
     order: 1,
     active: true,
   });
@@ -1794,6 +1793,35 @@ describe('Signup lifecycle', () => {
       });
     });
 
+    describe('and the clear party threshold is moved to the prog point it is approved at', () => {
+      it.beforeEach(async ({ flow }) => {
+        flow.db.seed(`encounters/${Encounter.DMU}`, {
+          ...flow.db.read(`encounters/${Encounter.DMU}`),
+          clearPartyThreshold: 'P6',
+        });
+        await approve(flow, { progPoint: 'P6' });
+      });
+
+      it('marks it approved as a clear party signup', ({ flow }) => {
+        expect(flow.db.read(SIGNUP_PATH)).toEqual(
+          storedSignup(flow, {
+            status: SignupStatus.APPROVED,
+            reviewMessageId: latestReview(flow).id,
+            progPoint: 'P6',
+            partyStatus: PartyStatus.ClearParty,
+            reviewedBy: REVIEWER.username,
+          }),
+        );
+      });
+
+      it('gives the player the clear role, not the prog role', ({ flow }) => {
+        expect(flow.discord.rolesOf(PLAYER.id)).toEqual([
+          DMU_CLEAR_ROLE,
+          DMU_P6_ROLE,
+        ]);
+      });
+    });
+
     describe('and a prog-party player is later approved at a clear-party prog point', () => {
       it.beforeEach(async ({ flow }) => {
         await approve(flow, { progPoint: 'P6' });
@@ -1852,6 +1880,23 @@ describe('Signup lifecycle', () => {
             clearRow(PROG_PARTY, progRow),
             playerRow(CLEAR_PARTY, nextFreeRow(flow, CLEAR_PARTY), 'P7'),
           ),
+        ]);
+      });
+    });
+
+    describe('and a clear-party player is later approved at a prog-party prog point', () => {
+      it.beforeEach(async ({ flow }) => {
+        await approve(flow, { progPoint: 'P7' });
+        await submitSignup(flow, 'confirm', { 'prog-point': 'P6' });
+        await approve(flow, { progPoint: 'P6' });
+      });
+
+      it('swaps the clear role for the prog role, and the prog point role for the new one', ({
+        flow,
+      }) => {
+        expect(flow.discord.rolesOf(PLAYER.id)).toEqual([
+          DMU_PROG_ROLE,
+          DMU_P6_ROLE,
         ]);
       });
     });

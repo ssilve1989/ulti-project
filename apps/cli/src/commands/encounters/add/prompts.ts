@@ -1,5 +1,4 @@
 import * as clack from '@clack/prompts';
-import { PartyStatus } from '@ulti-project/shared';
 import { cancelIfCancel } from '../../../utils/clack.ts';
 import type { EncounterConfig } from '../../../utils/config-loader.ts';
 import { searchFflogsEncounters } from '../../../utils/fflogs-lookup.ts';
@@ -88,24 +87,20 @@ async function promptFflogsIds(
 }
 
 async function promptProgPoints(): Promise<
-  Array<{ id: string; label: string; partyStatus: PartyStatus }>
+  Array<{ id: string; label: string }>
 > {
-  const progPoints: Array<{
-    id: string;
-    label: string;
-    partyStatus: PartyStatus;
-  }> = [];
+  const progPoints: Array<{ id: string; label: string }> = [];
 
   for (;;) {
-    const addMore = cancelIfCancel(
-      await clack.confirm({
-        message:
-          progPoints.length === 0
-            ? 'Add prog points now?'
-            : `Add another prog point? (${progPoints.length} added so far)`,
-      }),
-    );
-    if (!addMore) break;
+    // an encounter needs at least one prog point for its clear threshold
+    if (progPoints.length > 0) {
+      const addMore = cancelIfCancel(
+        await clack.confirm({
+          message: `Add another prog point? (${progPoints.length} added so far)`,
+        }),
+      );
+      if (!addMore) break;
+    }
 
     const id = cancelIfCancel(
       await clack.text({
@@ -119,17 +114,7 @@ async function promptProgPoints(): Promise<
         validate: (v) => (v?.trim() ? undefined : 'Required'),
       }),
     );
-    const partyStatus = cancelIfCancel(
-      await clack.select({
-        message: 'Party status:',
-        options: Object.values(PartyStatus).map((v) => ({
-          value: v,
-          label: v,
-        })),
-      }),
-    );
-
-    progPoints.push({ id: id.trim(), label: label.trim(), partyStatus });
+    progPoints.push({ id: id.trim(), label: label.trim() });
   }
 
   return progPoints;
@@ -138,23 +123,16 @@ async function promptProgPoints(): Promise<
 async function promptThreshold(
   message: string,
   progPoints: Array<{ id: string; label: string }>,
-): Promise<string | undefined> {
-  if (progPoints.length === 0) return undefined;
-
-  const value = cancelIfCancel(
+): Promise<string> {
+  return cancelIfCancel(
     await clack.select({
       message,
-      options: [
-        { value: '', label: 'Skip' },
-        ...progPoints.map((p) => ({
-          value: p.id,
-          label: `${p.id} — ${p.label}`,
-        })),
-      ],
+      options: progPoints.map((p) => ({
+        value: p.id,
+        label: `${p.id} — ${p.label}`,
+      })),
     }),
   );
-
-  return value === '' ? undefined : value;
 }
 
 export async function buildConfigFromPrompts(
@@ -213,10 +191,6 @@ export async function buildConfigFromPrompts(
     opts.fflogsEncounterId,
   );
   const progPoints = await promptProgPoints();
-  const progPartyThreshold = await promptThreshold(
-    'Set prog party threshold:',
-    progPoints,
-  );
   const clearPartyThreshold = await promptThreshold(
     'Set clear party threshold:',
     progPoints,
@@ -230,8 +204,7 @@ export async function buildConfigFromPrompts(
     emoji,
     fflogsEncounterIds:
       fflogsEncounterIds.length > 0 ? fflogsEncounterIds : undefined,
-    progPoints: progPoints.length > 0 ? progPoints : undefined,
-    progPartyThreshold,
+    progPoints,
     clearPartyThreshold,
   };
 }

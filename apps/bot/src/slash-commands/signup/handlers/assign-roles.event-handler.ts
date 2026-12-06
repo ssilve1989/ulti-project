@@ -47,14 +47,20 @@ class AssignRolesEventHandler implements IEventHandler<SignupApprovedEvent> {
           action: 'add',
         });
       })
-      .with(PartyStatus.ProgParty, PartyStatus.EarlyProgParty, () =>
-        this.updateRole({
+      .with(PartyStatus.ProgParty, PartyStatus.EarlyProgParty, async () => {
+        await this.updateRole({
+          discordId,
+          guildId,
+          action: 'remove',
+          role: clearRole,
+        });
+        await this.updateRole({
           discordId,
           guildId,
           action: 'add',
           role: progRole,
-        }),
-      )
+        });
+      })
       // this case is actually handled by the RemoveRolesCommandHandler
       // which is a little confusing, we should centralize how roles are managed
       .with(PartyStatus.Cleared, P.nullish, () => undefined)

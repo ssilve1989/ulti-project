@@ -2,7 +2,6 @@ import type {
   ApplicationMode,
   ApplicationModeConfig,
 } from '../config/app-types.ts';
-import { PartyStatus } from '../firebase/models/signup.model.ts';
 
 export const Encounter = {
   TOP: 'TOP',
@@ -44,11 +43,9 @@ export const EncounterEmoji: Record<string, string> = Object.freeze({
   [Encounter.DMU]: '1524331552530763816',
 });
 
-// prog point lookup hash for each encounter and what party type the prog point belongs to
-// along with their label for the slash command options
+// prog point lookup hash for each encounter with their label for the slash command options
 export type ProgPointOption = {
   label: string;
-  partyStatus: PartyStatus;
 };
 
 interface EncounterChoice {
