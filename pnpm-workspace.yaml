@@ -35,7 +35,7 @@ catalog:
   "@graphql-codegen/schema-ast": ^7.0.0
   "@graphql-codegen/typescript": 7.0.1
   "@graphql-codegen/typescript-graphql-request": ^8.0.2
-  "@graphql-codegen/typescript-operations": 7.0.2
+  "@graphql-codegen/typescript-operations": 7.0.3
   "@nestjs/common": ^12.6.2
   "@nestjs/core": ^12.6.2
   "@nestjs/cqrs": ^12.1.3
