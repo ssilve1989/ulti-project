@@ -37,6 +37,11 @@ export default defineConfig({
     },
     // The options below are inherited by every project via `extends: true`.
     pool: 'threads',
+    // Every worker funnels transforms through the single main-thread Vite
+    // server, so the default (cores - 1) oversubscribes it: half the cores
+    // measured ~19% faster on a 12-core machine. A percentage, not a fixed
+    // count, so it scales down on smaller CI runners.
+    maxWorkers: '50%',
     // A recording run writes to one shared spreadsheet, so spec files run one
     // at a time: in parallel, two files can claim the same free row and record
     // each other's data, and each worker's quota pacer would only see its own
