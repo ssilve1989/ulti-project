@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { Encounter, PartyStatus } from '@ulti-project/shared';
+import { Encounter } from '@ulti-project/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLEARED_OPTION } from './encounters.components.js';
 import { EncountersService } from './encounters.service.js';
@@ -32,13 +32,11 @@ describe('EncountersComponentsService', () => {
         {
           id: 'p1',
           label: 'Phase 1',
-          partyStatus: PartyStatus.ProgParty,
           order: 0,
         },
         {
           id: 'p2',
           label: 'Phase 2',
-          partyStatus: PartyStatus.ClearParty,
           order: 1,
         },
       ];
@@ -63,13 +61,11 @@ describe('EncountersComponentsService', () => {
         {
           id: 'start',
           label: 'Starting Point',
-          partyStatus: PartyStatus.EarlyProgParty,
           order: 0,
         },
         {
           id: 'end',
           label: 'Ending Point',
-          partyStatus: PartyStatus.ClearParty,
           order: 1,
         },
       ];

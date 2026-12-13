@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SentryTraced } from '@sentry/nestjs';
 import {
+  type DerivedPartyStatus,
+  derivePartyStatus,
   Encounter,
   EncounterFriendlyDescription,
   isEncounter,
@@ -51,40 +53,39 @@ export class ViewEncounterCommandHandler implements ISlashCommand {
       return;
     }
 
+    const { clearPartyThreshold } = encounter;
+    if (!clearPartyThreshold) {
+      throw new Error(
+        `Encounter ${encounterId} has no clearPartyThreshold set`,
+      );
+    }
+
     const sortedProgPoints = [...progPoints].sort((a, b) => a.order - b.order);
 
-    const groupedProgPoints = Object.groupBy(
-      sortedProgPoints,
-      (progPoint) => progPoint.partyStatus,
+    const groupedProgPoints = Object.groupBy(sortedProgPoints, (progPoint) =>
+      derivePartyStatus(progPoints, clearPartyThreshold, progPoint.id),
     );
 
-    const progThresholdPoint = progPoints.find(
-      (p) => p.id === encounter.progPartyThreshold,
-    );
     const clearThresholdPoint = progPoints.find(
-      (p) => p.id === encounter.clearPartyThreshold,
+      (p) => p.id === clearPartyThreshold,
     );
 
     const embed = new EmbedBuilder()
       .setTitle(`${encounter.name} Configuration`)
       .setColor(Colors.Blue)
       .setDescription(`Total prog points: ${progPoints.length}`)
-      .addFields(
-        {
-          name: '📈 Prog Party Threshold',
-          value: progThresholdPoint
-            ? `${progThresholdPoint.label} (${progThresholdPoint.id})`
-            : 'Not set',
-        },
-        {
-          name: '🎯 Clear Party Threshold',
-          value: clearThresholdPoint
-            ? `${clearThresholdPoint.label} (${clearThresholdPoint.id})`
-            : 'Not set',
-        },
-      );
+      .addFields({
+        name: '🎯 Clear Party Threshold',
+        value: clearThresholdPoint
+          ? `${clearThresholdPoint.label} (${clearThresholdPoint.id})`
+          : clearPartyThreshold,
+      });
 
-    for (const status of Object.values(PartyStatus)) {
+    const statuses: DerivedPartyStatus[] = [
+      PartyStatus.ProgParty,
+      PartyStatus.ClearParty,
+    ];
+    for (const status of statuses) {
       const points = groupedProgPoints[status];
       if (points && points.length > 0) {
         const statusEmoji = this.getStatusEmoji(status);

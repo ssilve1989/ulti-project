@@ -14,14 +14,12 @@ describe('EncountersComponentsService', () => {
     {
       id: 'P1',
       label: 'Phase 1',
-      partyStatus: PartyStatus.EarlyProgParty,
       order: 0,
       active: true,
     },
     {
       id: 'P2',
       label: 'Phase 2',
-      partyStatus: PartyStatus.ProgParty,
       order: 1,
       active: true,
     },

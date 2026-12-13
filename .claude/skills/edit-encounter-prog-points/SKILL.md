@@ -15,10 +15,11 @@ Encounter progression points define raid milestones in the Discord bot. They liv
 ## When to Use
 
 - Adding a new progression point to an encounter
-- Editing an existing prog point (rename, change status, etc.)
+- Editing an existing prog point (rename, change label, etc.)
 - Deleting prog points
 - Deactivating prog points
 - Reorganizing prog point order
+- Moving the clear party threshold
 
 **When NOT to use:** For viewing encounters or understanding current bot state—read the YAML or Firestore directly, don't edit.
 
@@ -29,7 +30,7 @@ Encounter progression points define raid milestones in the Discord bot. They liv
    ↓
 2. Validate structure against schema
    ↓
-3. Check threshold references
+3. Check the clear party threshold reference
    ↓
 4. Run sync command (MANDATORY)
    ↓
@@ -42,49 +43,47 @@ Each prog point MUST have these fields:
 
 ```yaml
 progPoints:
-  - id: "P3: Apocalypse" # Required: Unique within encounter, uppercase+underscores
+  - id: "P3: Apocalypse" # Required: Unique within encounter
     label: "Phase 3: Apocalypse" # Required: Display name in Discord
-    partyStatus: Prog Party # Required: One of 4 enums (see below)
     active: true # Required: Boolean, controls tracking
 ```
 
-### Required partyStatus Values
+### Party Status Is Derived, Not Stored
 
-Must be EXACTLY one of:
+There is no per-point `partyStatus`. The bot derives it from the encounter's
+`clearPartyThreshold` and each prog point's position (`order`):
 
-- `Early Prog Party` — very early progression
-- `Prog Party` — active progression milestones
-- `Clear Party` — post-clear content
-- `Cleared` — encounter fully defeated
+- before the threshold → `Prog Party`
+- the threshold point and everything after it → `Clear Party`
 
-**Common mistake:** Using `progParty` or `prog_party` instead of `Prog Party` with proper spacing/capitalization.
+The prog/clear role, the spreadsheet section and the approval announcement all
+follow from that. To change which points are Clear Party, move the threshold —
+don't add a `partyStatus` field (the editor's JSON schema flags it and the CLI ignores it).
 
-### Threshold Fields (Encounter-Level)
-
-These reference prog point IDs by name:
+### Clear Party Threshold (Encounter-Level, Required)
 
 ```yaml
-progPartyThreshold: "P3: Apocalypse" # Minimum prog point for a "prog party"
-clearPartyThreshold: "P5: Fulgent 1" # Minimum prog point for a "clear party"
+clearPartyThreshold: "P5: Fulgent 1" # First prog point of the clear party
 ```
 
-⚠️ **When editing a prog point ID**, check if `progPartyThreshold` or `clearPartyThreshold` reference it. If renamed, update thresholds too.
+- Required. It must match a prog point `id`, and the encounter needs at least one prog point.
+- The bot errors loudly (command error + Sentry) when an encounter has no threshold.
+- ⚠️ **When editing a prog point ID**, check whether `clearPartyThreshold` references it. If renamed, update the threshold too.
+- The bot caches encounters for its process lifetime: a pushed threshold change takes effect after a bot restart.
 
 ## Editing Checklist
 
 ### Before Editing
 
 - [ ] Have you read the current YAML file for the encounter?
-- [ ] Do you understand if this changes thresholds (see Threshold Fields above)?
+- [ ] Does this change which prog points fall before/after `clearPartyThreshold`?
 
 ### While Editing
 
-- [ ] Prog point has all 4 required fields: id, label, partyStatus, active
-- [ ] `id` matches pattern: `[A-Z0-9_]+` (uppercase letters, numbers, underscores only)
-- [ ] `partyStatus` is EXACTLY one of the 4 enums (check capitalization/spacing)
+- [ ] Prog point has all 3 required fields: id, label, active
 - [ ] `id` is unique within the encounter (no duplicates)
-- [ ] Order in the array matters — reorder if needed
-- [ ] If renaming an `id`: update `progPartyThreshold` or `clearPartyThreshold` if they reference it
+- [ ] Order in the array matters — it decides which side of the threshold a point is on
+- [ ] If renaming an `id`: update `clearPartyThreshold` if it references it
 
 ### After Editing
 
@@ -112,9 +111,10 @@ pnpm cli encounters push FRU --yes
 **What the sync does:**
 
 1. Validates YAML against schema
-2. Clears old prog points from Firestore
-3. Writes all prog points from YAML to Firestore
-4. Discord bot reads from Firestore (NOT from YAML)
+2. Replaces the encounter document (fields not in the YAML are dropped)
+3. Clears old prog points from Firestore
+4. Writes all prog points from YAML to Firestore
+5. Discord bot reads from Firestore (NOT from YAML)
 
 **Success output:** `Pushed FRU (18 prog points)`
 
@@ -126,30 +126,30 @@ The CLI will report errors like:
 
 ```
 Invalid encounter YAML:
-  • progPoints.0.partyStatus: "invalid value"
-  • progPoints.1.id: "must be uppercase letters and underscores only"
+  • clearPartyThreshold: clearPartyThreshold 'P9' does not match any prog point id
+  • progPoints: Too small: expected array to have >=1 items
 ```
 
 **What this means:** Your YAML has an error. Do NOT skip the sync and hope it works—fix the error and retry.
 
 **Common validation errors:**
 
-- `partyStatus: "invalid value"` → Check you used exact enum: `Early Prog Party`, `Prog Party`, `Clear Party`, or `Cleared`
-- `id: "must be uppercase..."` → Rename id to use only uppercase letters, numbers, underscores (e.g., `P3_APOCALYPSE` not `p3-apocalypse`)
-- `required field missing` → Check prog point has id, label, partyStatus, active
-- `threshold references undefined prog point` → If progPartyThreshold or clearPartyThreshold reference a non-existent id, add the prog point or update the threshold
+- `clearPartyThreshold ... does not match any prog point id` → The threshold names a missing id; fix the threshold or add the prog point
+- `clearPartyThreshold: Invalid input: expected string, received undefined` → The threshold is missing; every encounter needs one
+- `progPoints: Too small: expected array to have >=1 items` → An encounter needs at least one prog point
+- `required field missing` → Check prog point has id, label, active
 
 ## Common Mistakes
 
-| Mistake                                          | Why It Breaks                                            | Fix                                                                                                           |
-| ------------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Edit YAML, don't run sync                        | Changes never reach Firestore; bot shows old data        | Always run `pnpm cli encounters push ENCOUNTER_ID`                                                            |
-| Use `Prog Party` in code but `progParty` in YAML | Schema validation fails, sync rejects file               | Use exact enum: `Prog Party` with space and capitals                                                          |
-| Rename prog point id but forget threshold update | Thresholds reference broken id                           | If `progPartyThreshold: "P3: Old Name"` and you rename it, update the threshold field too                     |
-| Delete prog point without checking thresholds    | Thresholds may reference deleted id; bot breaks silently | Before deleting, check if `progPartyThreshold` or `clearPartyThreshold` reference it; update thresholds first |
-| Copy-paste prog point with duplicate id          | Schema validation fails (id must be unique)              | Change id to something unique within encounter                                                                |
-| Assume YAML changes auto-reflect in bot          | They don't—bot reads Firestore                           | Sync is mandatory step, not optional                                                                          |
-| Don't check enum values for partyStatus          | Invalid enum causes sync failure                         | Check against 4 valid values (Early Prog Party, Prog Party, Clear Party, Cleared)                             |
+| Mistake                                          | Why It Breaks                                       | Fix                                                                                  |
+| ------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Edit YAML, don't run sync                        | Changes never reach Firestore; bot shows old data   | Always run `pnpm cli encounters push ENCOUNTER_ID`                                   |
+| Add a `partyStatus` to a prog point              | Ignored; status is derived from the threshold       | Move `clearPartyThreshold` instead                                                   |
+| Rename prog point id but forget threshold update | Threshold references a broken id; validation fails  | If `clearPartyThreshold: "P3: Old Name"` and you rename it, update the threshold too |
+| Delete the threshold prog point                  | Threshold references a deleted id; validation fails | Move `clearPartyThreshold` to another point first                                    |
+| Reorder prog points carelessly                   | Points can cross the threshold and change party     | Check which side of the threshold each moved point ends up on                        |
+| Copy-paste prog point with duplicate id          | Duplicate ids break lookups                         | Change id to something unique within encounter                                       |
+| Assume YAML changes auto-reflect in bot          | They don't—bot reads Firestore (and caches it)      | Sync, then restart the bot for threshold changes                                     |
 
 ## Example: Adding a New Prog Point
 
@@ -157,18 +157,19 @@ Invalid encounter YAML:
 # FRU.yaml
 id: FRU
 name: "[FRU] Futures Rewritten"
-progPartyThreshold: "P3: Apocalypse"
 clearPartyThreshold: "P5: Fulgent 1"
 progPoints:
   - id: "P3: Apocalypse"
     label: "Phase 3: Apocalypse"
-    partyStatus: Prog Party
     active: true
 
-  # NEW: Adding this prog point
+  # NEW: before the threshold, so it is Prog Party
   - id: "P4: Adds"
     label: "Phase 4: Adds"
-    partyStatus: Prog Party
+    active: true
+
+  - id: "P5: Fulgent 1"
+    label: "Phase 5: Fulgent Blade 1"
     active: true
 ```
 
@@ -182,18 +183,17 @@ Output: `Pushed FRU (N prog points)` where N includes your new point.
 
 ## Example: Renaming with Threshold Update
 
-Renaming `P3: Enrage` → `P3: Curtain Call`:
+Renaming `P5: Fulgent 1` → `P5: Fulgent Blade 1`:
 
 ```yaml
 # Update the prog point
 progPoints:
-  - id: "P3: Curtain Call" # Changed id
-    label: "Phase 3: Curtain Call" # Changed label
-    partyStatus: Prog Party
+  - id: "P5: Fulgent Blade 1" # Changed id
+    label: "Phase 5: Fulgent Blade 1"
     active: true
 
-# If threshold referenced the old id, update it too
-progPartyThreshold: "P3: Curtain Call" # Updated to match new id
+# The threshold referenced the old id, so update it too
+clearPartyThreshold: "P5: Fulgent Blade 1"
 ```
 
 Then sync:
@@ -207,27 +207,25 @@ pnpm cli encounters push FRU
 These signal you're about to make a mistake:
 
 - **"I'll just edit YAML and it will show up"** → You MUST sync
-- **"PartyStatus should be `progParty`"** → Use `Prog Party` with exact capitalization
-- **"I renamed the id but thresholds don't need updating"** → Check if thresholds reference it
+- **"I'll mark this point Clear Party"** → There's no per-point status; move `clearPartyThreshold`
+- **"I renamed the id but the threshold doesn't need updating"** → Check whether it references it
 - **"YAML looks valid to me"** → Run sync; let the schema validator decide
 - **"I'm tired, just ship it"** → Forgetting sync is the #1 failure mode under exhaustion
-- **"Validation is overkill"** → Schema catches typos that break the bot silently
 
 ## Workflow Decision Tree
 
 ```
-Is this about adding/editing a prog point?
+Is this about adding/editing a prog point or the threshold?
 ├─ YES: Proceed with this skill
 └─ NO: Use different reference
 
-Am I certain I know the prog point's id, label, status?
+Am I certain I know the prog point's id, label, and position?
 ├─ NO: Read the YAML file first
 └─ YES: Continue
 
-Does the edit change any prog point ids?
-├─ YES: Check progPartyThreshold and clearPartyThreshold
-├─ NO: Continue
-└─ If thresholds reference it: Update them too
+Does the edit change a prog point id, or which points sit before/after the threshold?
+├─ YES: Check clearPartyThreshold and update it if needed
+└─ NO: Continue
 
 Have I made the YAML changes?
 ├─ NO: Make them now
@@ -243,8 +241,8 @@ Am I about to run pnpm cli encounters push?
 The sync step is not optional because:
 
 1. **Discord bot reads Firestore, not YAML** — YAML is source-of-truth for data, but bot needs live data in Firestore
-2. **Schema validation catches typos** — Invalid enum values or missing fields fail silently without sync
-3. **Ordering is preserved** — Prog point order in Discord comes from Firestore document order
-4. **Thresholds must exist** — Bot queries thresholds at runtime; broken references cause crashes
+2. **Schema validation catches mistakes** — A missing or mismatched threshold fails the push instead of breaking approvals
+3. **Ordering is preserved** — Prog point order in Discord, and which party each point belongs to, comes from Firestore document order
+4. **The threshold must exist** — The bot derives party status from it at approval time and errors without it
 
 Skipping sync is the #1 cause of "I made a change but the bot doesn't show it" bugs.

@@ -1,5 +1,7 @@
 import * as clack from '@clack/prompts';
 import {
+  type DerivedPartyStatus,
+  derivePartyStatus,
   EncounterFriendlyDescription,
   isEncounter,
   PartyStatus,
@@ -13,26 +15,19 @@ import {
   getEncounter,
 } from '../../../utils/firestore.ts';
 
-const PARTY_STATUS_ICON: Record<PartyStatus, string> = {
-  [PartyStatus.EarlyProgParty]: '🟡',
+const PARTY_STATUS_ICON: Record<DerivedPartyStatus, string> = {
   [PartyStatus.ProgParty]: '🟠',
   [PartyStatus.ClearParty]: '🔴',
-  [PartyStatus.Cleared]: '✅',
 };
 
 function formatProgPointRow(
   index: number,
-  p: {
-    id: string;
-    label: string;
-    partyStatus: PartyStatus;
-    active: boolean;
-    order: number;
-  },
+  p: { id: string; label: string; active: boolean },
+  partyStatus: DerivedPartyStatus,
 ): string {
   const active = p.active ? '✅' : '❌';
-  const icon = PARTY_STATUS_ICON[p.partyStatus] ?? '⚪';
-  return `  ${String(index).padEnd(3)} ${active}  ${p.id.padEnd(16)} ${p.label.padEnd(28)} ${icon} ${p.partyStatus}`;
+  const icon = PARTY_STATUS_ICON[partyStatus];
+  return `  ${String(index).padEnd(3)} ${active}  ${p.id.padEnd(16)} ${p.label.padEnd(28)} ${icon} ${partyStatus}`;
 }
 
 async function viewSingleEncounter(
@@ -49,23 +44,28 @@ async function viewSingleEncounter(
     return;
   }
 
+  const { clearPartyThreshold } = encounter;
+  if (!clearPartyThreshold) {
+    throw new Error(`Encounter ${encounterId} has no clearPartyThreshold set`);
+  }
+
   const sorted = [...progPoints].sort((a, b) => a.order - b.order);
-  const progThreshold = sorted.find(
-    (p) => p.id === encounter.progPartyThreshold,
-  );
-  const clearThreshold = sorted.find(
-    (p) => p.id === encounter.clearPartyThreshold,
-  );
+  const clearThreshold = sorted.find((p) => p.id === clearPartyThreshold);
 
   clack.log.info(
     [
       `${encounter.name} (${encounterId})`,
-      `  Prog threshold:  ${progThreshold ? `${progThreshold.label} (${progThreshold.id})` : 'Not set'}`,
-      `  Clear threshold: ${clearThreshold ? `${clearThreshold.label} (${clearThreshold.id})` : 'Not set'}`,
+      `  Clear threshold: ${clearThreshold ? `${clearThreshold.label} (${clearThreshold.id})` : clearPartyThreshold}`,
       '',
       `  ${'#'.padEnd(4)} ${''.padEnd(5)} ${'ID'.padEnd(16)} ${'Label'.padEnd(28)} Party Status`,
       `  ${'─'.repeat(80)}`,
-      ...sorted.map((p, i) => formatProgPointRow(i, p)),
+      ...sorted.map((p, i) =>
+        formatProgPointRow(
+          i,
+          p,
+          derivePartyStatus(progPoints, clearPartyThreshold, p.id),
+        ),
+      ),
     ].join('\n'),
   );
 }
@@ -85,7 +85,6 @@ async function viewAllEncounters(db: Firestore): Promise<void> {
 
   for (const enc of active) {
     const progPoints = await getAllProgPoints(db, enc.id);
-    const hasProg = enc.progPartyThreshold ? '✅' : '❌';
     const hasClear = enc.clearPartyThreshold ? '✅' : '❌';
     const name =
       enc.name ??
@@ -94,7 +93,7 @@ async function viewAllEncounters(db: Firestore): Promise<void> {
         : undefined) ??
       enc.id;
     lines.push(
-      `  ${enc.id.padEnd(8)} ${name.padEnd(36)} ${String(progPoints.length).padEnd(12)} prog:${hasProg} clear:${hasClear}`,
+      `  ${enc.id.padEnd(8)} ${name.padEnd(36)} ${String(progPoints.length).padEnd(12)} clear:${hasClear}`,
     );
   }
 

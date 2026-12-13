@@ -111,8 +111,6 @@ async function seedProgPoints(
   db: Firestore,
   config: EncounterConfig,
 ): Promise<void> {
-  if (!config.progPoints || config.progPoints.length === 0) return;
-
   const ppSpinner = clack.spinner();
   ppSpinner.start(`Adding ${config.progPoints.length} prog points...`);
   let addedCount = 0;
@@ -122,7 +120,6 @@ async function seedProgPoints(
       const progPoint: ProgPointDocument = {
         id: pp.id,
         label: pp.label,
-        partyStatus: pp.partyStatus,
         order: i,
         active: true,
       };
@@ -174,7 +171,6 @@ export async function seedFirestoreStep(
       name: config.name,
       description: config.description,
       active: true,
-      progPartyThreshold: config.progPartyThreshold,
       clearPartyThreshold: config.clearPartyThreshold,
     });
     encSpinner.stop('Encounter document created');

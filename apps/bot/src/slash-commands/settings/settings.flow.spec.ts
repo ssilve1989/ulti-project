@@ -1,4 +1,4 @@
-import { Encounter, PartyStatus } from '@ulti-project/shared';
+import { Encounter } from '@ulti-project/shared';
 import {
   ButtonStyle,
   ChannelType,
@@ -85,7 +85,6 @@ function givenAGuild(flow: FlowApp): void {
     flow.db.seed(`encounters/${Encounter.DMU}/prog-points/${id}`, {
       id,
       label,
-      partyStatus: PartyStatus.ProgParty,
       order,
       active: true,
     });
