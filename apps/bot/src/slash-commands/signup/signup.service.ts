@@ -58,7 +58,7 @@ import {
   SignupApprovedEvent,
   SignupDeclinedEvent,
 } from './events/signup.events.js';
-import { SIGNUP_REVIEW_REACTIONS } from './signup.consts.js';
+import { SIGNUP_MESSAGES, SIGNUP_REVIEW_REACTIONS } from './signup.consts.js';
 import {
   getErrorReplyMessage,
   hasClearedStatus,
@@ -273,7 +273,22 @@ class SignupService implements OnApplicationBootstrap, OnModuleDestroy {
       user,
       decision.progPoint,
     );
-    await this.persistApprovedSignup(approvedSignup, settings, user);
+    const recorded = await this.persistApprovedSignup(
+      approvedSignup,
+      settings,
+      user,
+    );
+
+    if (!recorded) {
+      this.logger.warn(
+        `Approval not recorded for signup ${approvedSignup.discordId}-${approvedSignup.encounter}, signup state changed`,
+      );
+      await this.discordService.sendDirectMessage(
+        user.id,
+        SIGNUP_MESSAGES.APPROVAL_NOT_RECORDED,
+      );
+      return undefined;
+    }
 
     return new SignupApprovedEvent(
       approvedSignup,
@@ -318,11 +333,28 @@ class SignupService implements OnApplicationBootstrap, OnModuleDestroy {
     };
   }
 
+  /**
+   * Writes the approval, unless the signup was reviewed or resubmitted while
+   * the reviewer was deciding.
+   * @returns whether the approval was recorded
+   */
   private async persistApprovedSignup(
     confirmedSignup: ApprovedSignupDocument,
     settings: SettingsDocument,
     user: User,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    const key = {
+      discordId: confirmedSignup.discordId,
+      encounter: confirmedSignup.encounter,
+    };
+    const { revision } = confirmedSignup;
+
+    // checked before the sheet too, so a stale approval doesn't reach it;
+    // the Firestore write below checks again in its transaction
+    if (!(await this.repository.isAwaitingReviewAt(key, revision))) {
+      return false;
+    }
+
     if (settings.spreadsheetId) {
       await this.sheetsService.upsertSignup(
         confirmedSignup,
@@ -330,25 +362,19 @@ class SignupService implements OnApplicationBootstrap, OnModuleDestroy {
       );
     }
 
-    const hasCleared = hasClearedStatus(confirmedSignup);
-
-    if (hasCleared) {
-      await this.repository.removeSignup({
-        character: confirmedSignup.character,
-        world: confirmedSignup.world,
-        encounter: confirmedSignup.encounter,
-      });
-    } else {
-      await this.repository.approveSignup(
-        {
-          discordId: confirmedSignup.discordId,
-          encounter: confirmedSignup.encounter,
-          partyStatus: confirmedSignup.partyStatus,
-          progPoint: confirmedSignup.progPoint,
-        },
-        user.username,
-      );
+    if (hasClearedStatus(confirmedSignup)) {
+      return await this.repository.removeClearedSignup(key, revision);
     }
+
+    return await this.repository.approveSignup(
+      {
+        ...key,
+        partyStatus: confirmedSignup.partyStatus,
+        progPoint: confirmedSignup.progPoint,
+      },
+      user.username,
+      revision,
+    );
   }
 
   private async handleDeclinedReaction(

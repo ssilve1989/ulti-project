@@ -40,6 +40,8 @@ You can reach out to a coordinator to discuss any issues.
     'An error occurred while processing your review, so it was not saved. The signup is still awaiting review, please react to it again',
   SIGNUP_NOT_FOUND_FOR_REACTION:
     'No signup was found in the database to correspond to this reaction. Check if you are reacting to a message that has already been handled, like a Cleared post. In those cases the document would be removed. If not please report this error.',
+  APPROVAL_NOT_RECORDED:
+    'The signup you approved has changed since you reacted, so your approval was not saved. It was either reviewed by someone else or re-submitted, please check the review channel',
   DECLINE_REASON_NOT_RECORDED:
     'The signup you declined has changed since you reacted, so the reason was not recorded and the user was not notified of the decline. Please check if the signup has been re-submitted',
 } as const;

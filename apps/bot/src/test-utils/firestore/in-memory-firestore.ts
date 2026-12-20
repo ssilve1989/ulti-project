@@ -511,6 +511,11 @@ class Transaction {
     });
   }
 
+  create(ref: DocumentReference, data: object): this {
+    this.writes.push(() => this.db.create(ref.path, data));
+    return this;
+  }
+
   set(ref: DocumentReference, data: object, options?: SetOptions): this {
     this.writes.push(() => this.db.set(ref.path, data, options));
     return this;
@@ -518,6 +523,11 @@ class Transaction {
 
   update(ref: DocumentReference, data: object): this {
     this.writes.push(() => this.db.update(ref.path, data));
+    return this;
+  }
+
+  delete(ref: DocumentReference): this {
+    this.writes.push(() => this.db.delete(ref.path));
     return this;
   }
 }

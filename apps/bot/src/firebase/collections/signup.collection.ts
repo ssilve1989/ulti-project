@@ -4,6 +4,7 @@ import {
   type ApprovedSignupDocument,
   type AwaitingReviewSignupDocument,
   type CreateSignupDocumentProps,
+  isAwaitingReview,
   type PendingSignupDocument,
   type SignupCompositeKeyProps as SignupCompositeKey,
   type SignupDocument,
@@ -21,6 +22,21 @@ import {
 } from 'firebase-admin/firestore';
 import { InjectFirestore } from '../firebase.decorators.js';
 import { DocumentNotFoundException } from '../firebase.exceptions.js';
+
+/**
+ * Whether `current` is still the submission a reviewer opened: awaiting review,
+ * at the same revision.
+ */
+function isSameSubmissionAwaitingReview(
+  current: SignupDocument | undefined,
+  revision: number | undefined,
+): boolean {
+  return (
+    current !== undefined &&
+    isAwaitingReview(current) &&
+    current.revision === revision
+  );
+}
 
 @Injectable()
 class SignupCollection {
@@ -45,6 +61,9 @@ class SignupCollection {
    * (undefined if it was newly created). The written status is only ever
    * PENDING or UPDATE_PENDING, so `previous` is how callers tell whether the
    * signup had already been reviewed.
+   *
+   * Reads and writes in a transaction, so a review decision written in between
+   * can't be overwritten with what was read before it.
    */
   @SentryTraced()
   public async upsert(
@@ -55,43 +74,48 @@ class SignupCollection {
     const expiresAt = Timestamp.fromMillis(
       Temporal.Now.zonedDateTimeISO().add({ days: 28 }).epochMilliseconds,
     );
-    const snapshot = await document.get();
-    const existing = snapshot.data();
 
-    if (existing) {
-      const signupData: AwaitingReviewSignupDocument = {
+    return await this.firestore.runTransaction(async (tx) => {
+      const snapshot = await tx.get(document);
+      const existing = snapshot.data();
+
+      if (existing) {
+        const signupData: AwaitingReviewSignupDocument = {
+          ...props,
+          reviewMessageId: existing.reviewMessageId,
+          // if there is already a signup and it is still PENDING we do nothing, otherwise we move it to UPDATE_PENDING
+          ...(existing.status === SignupStatus.PENDING
+            ? { status: SignupStatus.PENDING }
+            : {
+                status: SignupStatus.UPDATE_PENDING,
+                // what the earlier review decided stays until the update is reviewed
+                progPoint: existing.progPoint,
+                partyStatus: existing.partyStatus,
+              }),
+          // reset the reviewedBy field because it now has to be reviewed again
+          reviewedBy: null,
+          expiresAt,
+          revision: (existing.revision ?? 0) + 1,
+        };
+        const updateData: UpdateData<SignupDocument> = {
+          ...signupData,
+          declineReason: FieldValue.delete(),
+        };
+
+        tx.update(document, updateData);
+        return { signup: signupData, previous: existing };
+      }
+
+      const signupData: PendingSignupDocument = {
         ...props,
-        reviewMessageId: existing.reviewMessageId,
-        // if there is already a signup and it is still PENDING we do nothing, otherwise we move it to UPDATE_PENDING
-        ...(existing.status === SignupStatus.PENDING
-          ? { status: SignupStatus.PENDING }
-          : {
-              status: SignupStatus.UPDATE_PENDING,
-              // what the earlier review decided stays until the update is reviewed
-              progPoint: existing.progPoint,
-              partyStatus: existing.partyStatus,
-            }),
-        // reset the reviewedBy field because it now has to be reviewed again
-        reviewedBy: null,
         expiresAt,
-      };
-      const updateData: UpdateData<SignupDocument> = {
-        ...signupData,
-        declineReason: FieldValue.delete(),
+        status: SignupStatus.PENDING,
+        revision: 1,
       };
 
-      await document.update(updateData);
-      return { signup: signupData, previous: existing };
-    }
-
-    const signupData: PendingSignupDocument = {
-      ...props,
-      expiresAt,
-      status: SignupStatus.PENDING,
-    };
-
-    await document.create(signupData);
-    return { signup: signupData, previous: undefined };
+      tx.create(document, signupData);
+      return { signup: signupData, previous: undefined };
+    });
   }
 
   @SentryTraced()
@@ -151,11 +175,28 @@ class SignupCollection {
   }
 
   /**
-   * Updates the approval status of a signup. Does not modify the timestamp of the signup
-   * @param status - new status for the signup
+   * Whether the signup is still awaiting review at `revision`. A check before
+   * work outside Firestore; approveSignup and removeClearedSignup check again
+   * as they write.
+   */
+  @SentryTraced()
+  public async isAwaitingReviewAt(
+    key: SignupCompositeKey,
+    revision: number | undefined,
+  ): Promise<boolean> {
+    const snapshot = await this.collection
+      .doc(SignupCollection.getKeyForSignup(key))
+      .get();
+    return isSameSubmissionAwaitingReview(snapshot.data(), revision);
+  }
+
+  /**
+   * Records an approval, but only if the signup is still awaiting review at
+   * the revision the reviewer approved. Does not modify the timestamp of the signup
    * @param key - composite key for the signup
    * @param reviewedBy - discordId of the user that reviewed the signup
-   * @returns
+   * @param revision - the signup's revision when the reviewer reacted
+   * @returns whether the approval was recorded
    */
   @SentryTraced()
   public approveSignup(
@@ -166,7 +207,9 @@ class SignupCollection {
     }: SignupCompositeKey &
       Pick<ApprovedSignupDocument, 'progPoint' | 'partyStatus'>,
     reviewedBy: string,
-  ) {
+    revision: number | undefined,
+  ): Promise<boolean> {
+    const ref = this.collection.doc(SignupCollection.getKeyForSignup(key));
     const updateData: UpdateData<SignupDocument> = {
       declineReason: FieldValue.delete(),
       partyStatus,
@@ -175,9 +218,40 @@ class SignupCollection {
       status: SignupStatus.APPROVED,
     };
 
-    return this.collection
-      .doc(SignupCollection.getKeyForSignup(key))
-      .update(updateData);
+    return this.firestore.runTransaction(async (tx) => {
+      const snapshot = await tx.get(ref);
+
+      if (!isSameSubmissionAwaitingReview(snapshot.data(), revision)) {
+        return false;
+      }
+
+      tx.update(ref, updateData);
+      return true;
+    });
+  }
+
+  /**
+   * Removes a signup approved as cleared, but only if it is still awaiting
+   * review at the revision the reviewer approved.
+   * @returns whether the signup was removed
+   */
+  @SentryTraced()
+  public removeClearedSignup(
+    key: SignupCompositeKey,
+    revision: number | undefined,
+  ): Promise<boolean> {
+    const ref = this.collection.doc(SignupCollection.getKeyForSignup(key));
+
+    return this.firestore.runTransaction(async (tx) => {
+      const snapshot = await tx.get(ref);
+
+      if (!isSameSubmissionAwaitingReview(snapshot.data(), revision)) {
+        return false;
+      }
+
+      tx.delete(ref);
+      return true;
+    });
   }
 
   @SentryTraced()

@@ -88,6 +88,7 @@ describe('SignupCollection', () => {
         ...aRequest(),
         status: SignupStatus.PENDING,
         expiresAt: signupExpiryFor(before, after),
+        revision: 1,
       });
     });
 
@@ -103,7 +104,7 @@ describe('SignupCollection', () => {
       expect(previous).toEqual(aSignup());
       expect(signup).toEqual(db.read(PATH));
       expect(db.read(PATH)).toEqual({
-        ...aSignup({ role: 'healer', reviewedBy: null }),
+        ...aSignup({ role: 'healer', reviewedBy: null, revision: 1 }),
         expiresAt: signupExpiryFor(before, after),
       });
     });
@@ -122,7 +123,7 @@ describe('SignupCollection', () => {
       expect(previous).toEqual(declined);
       expect(signup).toEqual(db.read(PATH));
       expect(db.read(PATH)).toEqual({
-        ...aSignup({ reviewedBy: null }),
+        ...aSignup({ reviewedBy: null, revision: 1 }),
         status: SignupStatus.UPDATE_PENDING,
         expiresAt: signupExpiryFor(before, after),
       });
@@ -157,44 +158,145 @@ describe('SignupCollection', () => {
         status: SignupStatus.UPDATE_PENDING,
         reviewedBy: null,
         expiresAt: signupExpiryFor(before, after),
+        revision: 1,
       });
     });
-  });
 
-  it('records an approval', async ({ db, collection }) => {
-    db.seed(PATH, aSignup());
+    it('counts up the revision of a signup stored before revisions were recorded', async ({
+      db,
+      collection,
+    }) => {
+      db.seed(PATH, aSignup());
 
-    await collection.approveSignup(
-      { ...KEY, progPoint: 'P6', partyStatus: PartyStatus.ProgParty },
-      'reviewer',
-    );
+      const { signup } = await collection.upsert(aRequest());
 
-    expect(db.read(PATH)).toEqual({
-      ...aSignup(),
-      status: SignupStatus.APPROVED,
-      progPoint: 'P6',
-      partyStatus: PartyStatus.ProgParty,
-      reviewedBy: 'reviewer',
+      expect(signup.revision).toBe(1);
+    });
+
+    it('keeps the resubmission pending, without the approval, when an approval lands while it is written', async ({
+      db,
+      collection,
+    }) => {
+      db.seed(PATH, aSignup({ revision: 1 }));
+
+      const before = Date.now();
+      const [, recorded] = await Promise.all([
+        collection.upsert(aRequest({ role: 'healer' })),
+        collection.approveSignup(
+          { ...KEY, progPoint: 'P6', partyStatus: PartyStatus.ProgParty },
+          'reviewer',
+          1,
+        ),
+      ]);
+      const after = Date.now();
+
+      expect(db.read(PATH)).toEqual({
+        ...aSignup({ role: 'healer', reviewedBy: null, revision: 2 }),
+        expiresAt: signupExpiryFor(before, after),
+      });
+      expect(recorded).toBe(false);
     });
   });
 
-  it('clears an earlier decline reason when approving', async ({
-    db,
-    collection,
-  }) => {
-    db.seed(PATH, aDeclinedSignup({ declineReason: 'no proof' }));
+  describe('approveSignup', () => {
+    it('records an approval of the revision that was reviewed', async ({
+      db,
+      collection,
+    }) => {
+      db.seed(PATH, aSignup({ revision: 2 }));
 
-    await collection.approveSignup(
-      { ...KEY, progPoint: 'P6', partyStatus: PartyStatus.ProgParty },
-      'reviewer',
-    );
+      const recorded = await collection.approveSignup(
+        { ...KEY, progPoint: 'P6', partyStatus: PartyStatus.ProgParty },
+        'reviewer',
+        2,
+      );
 
-    expect(db.read(PATH)).toEqual({
-      ...aSignup(),
-      status: SignupStatus.APPROVED,
-      progPoint: 'P6',
-      partyStatus: PartyStatus.ProgParty,
-      reviewedBy: 'reviewer',
+      expect(recorded).toBe(true);
+      expect(db.read(PATH)).toEqual({
+        ...aSignup({ revision: 2 }),
+        status: SignupStatus.APPROVED,
+        progPoint: 'P6',
+        partyStatus: PartyStatus.ProgParty,
+        reviewedBy: 'reviewer',
+      });
+    });
+
+    it('records an approval of a signup stored before revisions were recorded', async ({
+      db,
+      collection,
+    }) => {
+      db.seed(PATH, aSignup());
+
+      const recorded = await collection.approveSignup(
+        { ...KEY, progPoint: 'P6', partyStatus: PartyStatus.ProgParty },
+        'reviewer',
+        undefined,
+      );
+
+      expect(recorded).toBe(true);
+      expect(db.read(PATH)).toEqual({
+        ...aSignup(),
+        status: SignupStatus.APPROVED,
+        progPoint: 'P6',
+        partyStatus: PartyStatus.ProgParty,
+        reviewedBy: 'reviewer',
+      });
+    });
+
+    it.for<[string, SignupDocument]>([
+      ['it was resubmitted', aSignup({ revision: 3 })],
+      ['it was declined', aDeclinedSignup({ revision: 2 })],
+    ])('does not approve when %s', async ([, current], { db, collection }) => {
+      db.seed(PATH, current);
+
+      const recorded = await collection.approveSignup(
+        { ...KEY, progPoint: 'P6', partyStatus: PartyStatus.ProgParty },
+        'reviewer',
+        2,
+      );
+
+      expect(recorded).toBe(false);
+      expect(db.read(PATH)).toEqual(current);
+    });
+
+    it('does not approve a signup that no longer exists', async ({
+      db,
+      collection,
+    }) => {
+      const recorded = await collection.approveSignup(
+        { ...KEY, progPoint: 'P6', partyStatus: PartyStatus.ProgParty },
+        'reviewer',
+        2,
+      );
+
+      expect(recorded).toBe(false);
+      expect(db.read(PATH)).toBeUndefined();
+    });
+  });
+
+  describe('removeClearedSignup', () => {
+    it('removes the signup at the revision that was reviewed', async ({
+      db,
+      collection,
+    }) => {
+      db.seed(PATH, aSignup({ revision: 2 }));
+
+      const recorded = await collection.removeClearedSignup(KEY, 2);
+
+      expect(recorded).toBe(true);
+      expect(db.read(PATH)).toBeUndefined();
+    });
+
+    it.for<[string, SignupDocument]>([
+      ['it was resubmitted', aSignup({ revision: 3 })],
+      ['it was declined', aDeclinedSignup({ revision: 2 })],
+    ])('keeps the signup when %s', async ([, current], { db, collection }) => {
+      db.seed(PATH, current);
+
+      const recorded = await collection.removeClearedSignup(KEY, 2);
+
+      expect(recorded).toBe(false);
+      expect(db.read(PATH)).toEqual(current);
     });
   });
 

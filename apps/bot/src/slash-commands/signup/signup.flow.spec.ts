@@ -13,7 +13,7 @@ import {
   TextInputStyle,
 } from 'discord.js';
 import { titleCase } from 'title-case';
-import { test as base, describe, expect } from 'vitest';
+import { test as base, describe, expect, onTestFinished, vi } from 'vitest';
 import { ClearReactions } from '../../common/emojis/emojis.js';
 import { PROG_POINT_SELECT_ID } from '../../encounters/encounters.components.js';
 import { SignupCollection } from '../../firebase/collections/signup.collection.js';
@@ -784,6 +784,7 @@ const storedSignup = (flow: FlowApp, changes: Partial<SignupDocument>) => ({
   world: WORLD.toLowerCase(),
   expiresAt: signupExpiryFor(flow.startedAt),
   status: SignupStatus.PENDING,
+  revision: 1,
   ...changes,
 });
 
@@ -1448,6 +1449,7 @@ describe('Signup lifecycle', () => {
       ]).toEqual([
         [pendingReview()],
         storedSignup(flow, {
+          revision: 2,
           reviewMessageId: latestReview(flow).id,
           reviewedBy: null,
         }),
@@ -1468,11 +1470,79 @@ describe('Signup lifecycle', () => {
       ]);
       expect(flow.db.read(SIGNUP_PATH)).toEqual(
         storedSignup(flow, {
+          revision: 2,
           role: 'healer',
           reviewMessageId: latestReview(flow).id,
           reviewedBy: null,
         }),
       );
+    });
+  });
+
+  describe('when another reviewer declines a signup while its approval prompt has been open over 30 seconds', () => {
+    it.beforeEach(async ({ flow }) => {
+      flow.discord.addMember(OTHER_REVIEWER);
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      // rxjs times each review message's reaction queue with setInterval and
+      // Date, from the bot's own reactions on. Faking only those leaves the
+      // harness's waits (setTimeout, setImmediate) real.
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      await submitSignup(flow);
+      await reactToReview(flow, SIGNUP_REVIEW_REACTIONS.APPROVED);
+      // no reaction for 30 seconds closes the review message's reaction queue
+      await vi.advanceTimersByTimeAsync(30_000);
+      await reactToReview(
+        flow,
+        SIGNUP_REVIEW_REACTIONS.DECLINED,
+        OTHER_REVIEWER.id,
+      );
+      vi.useRealTimers();
+      flow.discord.choose(
+        flow.discord.latestDmTo(OTHER_REVIEWER.id),
+        DECLINE_REASON,
+        OTHER_REVIEWER.id,
+      );
+      await flow.settle();
+
+      await chooseProgPoint(flow, 'P6');
+      await pressInApprovalPrompt(flow, APPROVE_BUTTON_ID);
+      flow.expectReported(
+        /^warning: Approval not recorded for signup player-1-DMU, signup state changed/,
+      );
+    });
+
+    it('keeps the decline', ({ flow }) => {
+      expect(flow.db.read(SIGNUP_PATH)).toEqual(
+        storedSignup(flow, {
+          status: SignupStatus.DECLINED,
+          reviewMessageId: latestReview(flow).id,
+          reviewedBy: OTHER_REVIEWER.username,
+          declineReason: DECLINE_REASON,
+        }),
+      );
+    });
+
+    it('leaves the spreadsheet and the player roles alone', ({ flow }) => {
+      expect(flow.sheets.writes()).toEqual([]);
+      expect(flow.discord.rolesOf(PLAYER.id)).toEqual([]);
+    });
+
+    it('tells the approving reviewer the approval was not saved', ({
+      flow,
+    }) => {
+      expect(flow.discord.dmsTo(REVIEWER.id).map(shown)).toEqual([
+        approvalPrompt([]),
+        {
+          location: dmTo(REVIEWER.id),
+          reactions: {},
+          deleted: false,
+          content: SIGNUP_MESSAGES.APPROVAL_NOT_RECORDED,
+          embeds: [],
+          components: [],
+        },
+      ]);
     });
   });
 
@@ -1804,6 +1874,7 @@ describe('Signup lifecycle', () => {
       it('marks it approved at the clear party prog point', ({ flow }) => {
         expect(flow.db.read(SIGNUP_PATH)).toEqual(
           storedSignup(flow, {
+            revision: 2,
             progPointRequested: 'P7',
             status: SignupStatus.APPROVED,
             reviewMessageId: latestReview(flow).id,
@@ -1963,6 +2034,48 @@ describe('Signup lifecycle', () => {
             SIGNUP_MESSAGES.APPROVAL_CANCELLATION_RECEIVED,
             { ephemeral: false },
           ),
+        ]);
+      });
+    });
+
+    describe('and the player resubmits while the reviewer is choosing a prog point', () => {
+      it.beforeEach(async ({ flow }) => {
+        await reactToReview(flow, SIGNUP_REVIEW_REACTIONS.APPROVED);
+        await submitSignup(flow);
+        // the reviewer answers the prompt they were DMed before the resubmit
+        await chooseProgPoint(flow, 'P6');
+        await pressInApprovalPrompt(flow, APPROVE_BUTTON_ID);
+        flow.expectReported(
+          /^warning: Approval not recorded for signup player-1-DMU, signup state changed/,
+        );
+      });
+
+      it('keeps the resubmitted signup pending review', ({ flow }) => {
+        expect(flow.db.read(SIGNUP_PATH)).toEqual(
+          storedSignup(flow, {
+            reviewMessageId: latestReview(flow).id,
+            reviewedBy: null,
+            revision: 2,
+          }),
+        );
+      });
+
+      it('leaves the spreadsheet and the player roles alone', ({ flow }) => {
+        expect(flow.sheets.writes()).toEqual([]);
+        expect(flow.discord.rolesOf(PLAYER.id)).toEqual([]);
+      });
+
+      it('tells the reviewer the approval was not saved', ({ flow }) => {
+        expect(flow.discord.dmsTo(REVIEWER.id).map(shown)).toEqual([
+          approvalPrompt([]),
+          {
+            location: dmTo(REVIEWER.id),
+            reactions: {},
+            deleted: false,
+            content: SIGNUP_MESSAGES.APPROVAL_NOT_RECORDED,
+            embeds: [],
+            components: [],
+          },
         ]);
       });
     });
@@ -2174,6 +2287,7 @@ describe('Signup lifecycle', () => {
       }) => {
         expect(flow.db.read(SIGNUP_PATH)).toEqual(
           storedSignup(flow, {
+            revision: 2,
             status: SignupStatus.UPDATE_PENDING,
             reviewMessageId: latestReview(flow).id,
             reviewedBy: null,
@@ -2305,6 +2419,7 @@ describe('Signup lifecycle', () => {
       it('moves it back to review as an update', ({ flow }) => {
         expect(flow.db.read(SIGNUP_PATH)).toEqual(
           storedSignup(flow, {
+            revision: 2,
             progPointRequested: 'P7',
             status: SignupStatus.UPDATE_PENDING,
             reviewMessageId: latestReview(flow).id,
@@ -2410,6 +2525,7 @@ describe('Signup lifecycle', () => {
         // the earlier decline reason no longer applies, so it's cleared
         expect(flow.db.read(SIGNUP_PATH)).toEqual(
           storedSignup(flow, {
+            revision: 2,
             status: SignupStatus.UPDATE_PENDING,
             reviewMessageId: latestReview(flow).id,
             reviewedBy: null,

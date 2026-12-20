@@ -352,6 +352,38 @@ describe('InMemoryFirestore', () => {
       ).rejects.toThrow('boom');
       expect(db.read('signups/a')).toEqual({ status: 'DECLINED' });
     });
+
+    it('creates and deletes documents in a transaction', async ({ db }) => {
+      db.seed('signups/a', { status: 'DECLINED' });
+      const collection = db.collection('signups');
+
+      await db.runTransaction(async (tx) => {
+        await tx.get(collection.doc('b'));
+        tx.create(collection.doc('b'), { status: 'PENDING' });
+        tx.delete(collection.doc('a'));
+      });
+
+      expect(db.read('signups/a')).toBeUndefined();
+      expect(db.read('signups/b')).toEqual({ status: 'PENDING' });
+    });
+
+    it('fails a transaction that creates a document that exists, applying nothing', async ({
+      db,
+    }) => {
+      db.seed('signups/a', { status: 'DECLINED' });
+      db.seed('signups/b', { status: 'PENDING' });
+      const collection = db.collection('signups');
+
+      await expect(
+        db.runTransaction(async (tx) => {
+          await tx.get(collection.doc('b'));
+          tx.delete(collection.doc('a'));
+          tx.create(collection.doc('b'), { status: 'APPROVED' });
+        }),
+      ).rejects.toThrow('ALREADY_EXISTS');
+      expect(db.read('signups/a')).toEqual({ status: 'DECLINED' });
+      expect(db.read('signups/b')).toEqual({ status: 'PENDING' });
+    });
   });
 
   describe('what real Firestore rejects', () => {

@@ -35,6 +35,12 @@ interface SignupDocumentBase {
   progPointRequested: string;
   /** the message id of the review message posted to discord */
   reviewMessageId?: string;
+  /**
+   * Counts the player's submissions: every upsert adds one. A review decision
+   * is only written if the signup is still at the revision the reviewer saw.
+   * Absent on signups stored before it was introduced.
+   */
+  revision?: number;
   /** discord uploaded screenshot link. These only last for 2 weeks on discord */
   screenshot?: string | null;
   /** the friendly name of the user that signed up */
@@ -112,7 +118,7 @@ export function isAwaitingReview(
 
 export type CreateSignupDocumentProps = Omit<
   SignupDocumentBase,
-  'expiresAt' | 'availability'
+  'expiresAt' | 'availability' | 'revision'
 >;
 
 export type SignupCompositeKeyProps = Pick<
