@@ -14,29 +14,16 @@ import {
 import {
   type CollectionReference,
   type DocumentData,
+  type DocumentReference,
   FieldValue,
   Firestore,
   type Query,
   Timestamp,
+  type Transaction,
   type UpdateData,
 } from 'firebase-admin/firestore';
 import { InjectFirestore } from '../firebase.decorators.js';
 import { DocumentNotFoundException } from '../firebase.exceptions.js';
-
-/**
- * Whether `current` is still the submission a reviewer opened: awaiting review,
- * at the same revision.
- */
-function isSameSubmissionAwaitingReview(
-  current: SignupDocument | undefined,
-  revision: number | undefined,
-): boolean {
-  return (
-    current !== undefined &&
-    isAwaitingReview(current) &&
-    current.revision === revision
-  );
-}
 
 @Injectable()
 class SignupCollection {
@@ -193,25 +180,16 @@ class SignupCollection {
     reviewedBy: string,
     revision: number | undefined,
   ): Promise<boolean> {
-    const ref = this.collection.doc(SignupCollection.getKeyForSignup(key));
     const updateData: UpdateData<SignupDocument> = {
-      declineReason: FieldValue.delete(),
       partyStatus,
       progPoint,
       reviewedBy,
       status: SignupStatus.APPROVED,
     };
 
-    return this.firestore.runTransaction(async (tx) => {
-      const snapshot = await tx.get(ref);
-
-      if (!isSameSubmissionAwaitingReview(snapshot.data(), revision)) {
-        return false;
-      }
-
-      tx.update(ref, updateData);
-      return true;
-    });
+    return this.writeIfStillAwaitingReview(key, revision, (tx, ref) =>
+      tx.update(ref, updateData),
+    );
   }
 
   /**
@@ -224,16 +202,35 @@ class SignupCollection {
     key: SignupCompositeKey,
     revision: number | undefined,
   ): Promise<boolean> {
+    return this.writeIfStillAwaitingReview(key, revision, (tx, ref) =>
+      tx.delete(ref),
+    );
+  }
+
+  /**
+   * Applies `write` only if the signup is still the submission the reviewer
+   * opened: awaiting review, at the same revision.
+   * @returns whether `write` was applied
+   */
+  private writeIfStillAwaitingReview(
+    key: SignupCompositeKey,
+    revision: number | undefined,
+    write: (tx: Transaction, ref: DocumentReference<SignupDocument>) => void,
+  ): Promise<boolean> {
     const ref = this.collection.doc(SignupCollection.getKeyForSignup(key));
 
     return this.firestore.runTransaction(async (tx) => {
-      const snapshot = await tx.get(ref);
+      const current = (await tx.get(ref)).data();
 
-      if (!isSameSubmissionAwaitingReview(snapshot.data(), revision)) {
+      if (
+        !current ||
+        !isAwaitingReview(current) ||
+        current.revision !== revision
+      ) {
         return false;
       }
 
-      tx.delete(ref);
+      write(tx, ref);
       return true;
     });
   }

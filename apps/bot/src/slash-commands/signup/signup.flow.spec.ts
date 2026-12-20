@@ -95,6 +95,7 @@ const OTHER_REVIEWER = Object.freeze({
   username: 'reviewer2',
   roles: Object.freeze([REVIEWER_ROLE]),
 });
+type Reviewer = { id: string; displayName?: string; username: string };
 
 const SIGNUP_PATH = `signups/${SignupCollection.getKeyForSignup({
   discordId: PLAYER.id,
@@ -362,6 +363,16 @@ const IN_SIGNUP_CHANNEL = Object.freeze({
   channelId: SIGNUP_CHANNEL,
 });
 const dmTo = (userId: string) => ({ kind: 'dm', userId });
+const approvalNotRecordedDm = (userId: string) => ({
+  location: dmTo(userId),
+  reactions: {},
+  deleted: false,
+  content: SIGNUP_MESSAGES.APPROVAL_NOT_RECORDED,
+  embeds: [],
+  components: [],
+});
+const APPROVAL_NOT_RECORDED_WARNING =
+  /^warning: Approval not recorded for signup player-1-DMU, signup state changed/;
 const EMPTY_FIELD = Object.freeze({
   name: '​',
   value: '​',
@@ -427,7 +438,7 @@ const reviewEmbed = (signup: ShownSignup = {}) => ({
 const decidedBy = (
   flow: FlowApp,
   decision: 'Approved' | 'Declined',
-  reviewer: { id: string; displayName?: string; username: string } = REVIEWER,
+  reviewer: Reviewer = REVIEWER,
 ) => ({
   color: decision === 'Approved' ? Colors.Green : Colors.Red,
   footer: {
@@ -486,10 +497,7 @@ const approvedReview = (
 });
 
 /** A review the reviewer declined, with their ❌ on it. */
-const declinedReview = (
-  flow: FlowApp,
-  reviewer: { id: string; displayName?: string; username: string } = REVIEWER,
-) => ({
+const declinedReview = (flow: FlowApp, reviewer: Reviewer = REVIEWER) => ({
   location: IN_REVIEW_CHANNEL,
   reactions: reviewReactions({ declined: [reviewer.id] }),
   deleted: false,
@@ -1515,9 +1523,7 @@ describe('Signup lifecycle', () => {
 
       await chooseProgPoint(flow, 'P6');
       await pressInApprovalPrompt(flow, APPROVE_BUTTON_ID);
-      flow.expectReported(
-        /^warning: Approval not recorded for signup player-1-DMU, signup state changed/,
-      );
+      flow.expectReported(APPROVAL_NOT_RECORDED_WARNING);
     });
 
     it('keeps the decline', ({ flow }) => {
@@ -1549,14 +1555,7 @@ describe('Signup lifecycle', () => {
     }) => {
       expect(flow.discord.dmsTo(REVIEWER.id).map(shown)).toEqual([
         approvalPrompt([]),
-        {
-          location: dmTo(REVIEWER.id),
-          reactions: {},
-          deleted: false,
-          content: SIGNUP_MESSAGES.APPROVAL_NOT_RECORDED,
-          embeds: [],
-          components: [],
-        },
+        approvalNotRecordedDm(REVIEWER.id),
       ]);
     });
   });
@@ -2060,9 +2059,7 @@ describe('Signup lifecycle', () => {
         // the reviewer answers the prompt they were DMed before the resubmit
         await chooseProgPoint(flow, 'P6');
         await pressInApprovalPrompt(flow, APPROVE_BUTTON_ID);
-        flow.expectReported(
-          /^warning: Approval not recorded for signup player-1-DMU, signup state changed/,
-        );
+        flow.expectReported(APPROVAL_NOT_RECORDED_WARNING);
       });
 
       it('keeps the resubmitted signup pending review', ({ flow }) => {
@@ -2083,14 +2080,7 @@ describe('Signup lifecycle', () => {
       it('tells the reviewer the approval was not saved', ({ flow }) => {
         expect(flow.discord.dmsTo(REVIEWER.id).map(shown)).toEqual([
           approvalPrompt([]),
-          {
-            location: dmTo(REVIEWER.id),
-            reactions: {},
-            deleted: false,
-            content: SIGNUP_MESSAGES.APPROVAL_NOT_RECORDED,
-            embeds: [],
-            components: [],
-          },
+          approvalNotRecordedDm(REVIEWER.id),
         ]);
       });
     });

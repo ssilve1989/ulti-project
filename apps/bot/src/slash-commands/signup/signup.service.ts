@@ -412,13 +412,12 @@ class SignupService implements OnApplicationBootstrap, OnModuleDestroy {
       await this.revertReviewReaction(user, message);
     } catch (error) {
       if (
-        !(
-          error instanceof DiscordAPIError &&
-          error.code === RESTJSONErrorCodes.UnknownMessage
-        )
+        error instanceof DiscordAPIError &&
+        error.code === RESTJSONErrorCodes.UnknownMessage
       ) {
-        this.errorService.captureError(error);
+        return;
       }
+      this.errorService.captureError(error);
     }
   }
 

@@ -168,9 +168,14 @@ describe('SignupCollection', () => {
     }) => {
       db.seed(PATH, aSignup());
 
-      const { signup } = await collection.upsert(aRequest());
+      const before = Date.now();
+      await collection.upsert(aRequest());
+      const after = Date.now();
 
-      expect(signup.revision).toBe(1);
+      expect(db.read(PATH)).toEqual({
+        ...aSignup({ reviewedBy: null, revision: 1 }),
+        expiresAt: signupExpiryFor(before, after),
+      });
     });
 
     it('keeps the resubmission pending, without the approval, when an approval lands while it is written', async ({
