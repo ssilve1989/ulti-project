@@ -175,22 +175,6 @@ class SignupCollection {
   }
 
   /**
-   * Whether the signup is still awaiting review at `revision`. A check before
-   * work outside Firestore; approveSignup and removeClearedSignup check again
-   * as they write.
-   */
-  @SentryTraced()
-  public async isAwaitingReviewAt(
-    key: SignupCompositeKey,
-    revision: number | undefined,
-  ): Promise<boolean> {
-    const snapshot = await this.collection
-      .doc(SignupCollection.getKeyForSignup(key))
-      .get();
-    return isSameSubmissionAwaitingReview(snapshot.data(), revision);
-  }
-
-  /**
    * Records an approval, but only if the signup is still awaiting review at
    * the revision the reviewer approved. Does not modify the timestamp of the signup
    * @param key - composite key for the signup

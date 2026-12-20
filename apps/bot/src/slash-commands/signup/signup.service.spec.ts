@@ -1,19 +1,27 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import * as Sentry from '@sentry/nestjs';
-import type { SignupDocument } from '@ulti-project/shared';
+import {
+  Encounter,
+  PartyStatus,
+  type SignupDocument,
+  SignupStatus,
+} from '@ulti-project/shared';
 import type { Message, MessageReaction, ReactionEmoji, User } from 'discord.js';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 import { DiscordService } from '../../discord/discord.service.js';
 import { ErrorService } from '../../error/error.service.js';
 import { SettingsCollection } from '../../firebase/collections/settings-collection.js';
+import { SignupCollection } from '../../firebase/collections/signup.collection.js';
 import type { SettingsDocument } from '../../firebase/models/settings.model.js';
+import { SheetsService } from '../../sheets/sheets.service.js';
 import {
   createAutoMock,
   mockOf,
   partialMock,
 } from '../../test-utils/mock-factory.js';
 import { ApprovalDecisionRequestService } from './approval-decision-request.service.js';
-import { SIGNUP_REVIEW_REACTIONS } from './signup.consts.js';
+import { SignupApprovedEvent } from './events/signup.events.js';
+import { SIGNUP_MESSAGES, SIGNUP_REVIEW_REACTIONS } from './signup.consts.js';
 import { SignupService } from './signup.service.js';
 
 describe('SignupService', () => {
@@ -80,6 +88,47 @@ describe('SignupService', () => {
     expect(event).toBeUndefined();
     expect(errorService.captureError).toHaveBeenCalledWith(revertError);
     expect(discordService.sendDirectMessage).not.toHaveBeenCalled();
+  });
+
+  describe('when the spreadsheet cannot be updated after an approval is recorded', () => {
+    it('keeps the approval, reports the error, and tells the reviewer to add the row by hand', async () => {
+      const approvalDecisionRequestService: Mocked<ApprovalDecisionRequestService> =
+        fixture.get(ApprovalDecisionRequestService);
+      const repository: Mocked<SignupCollection> =
+        fixture.get(SignupCollection);
+      const sheetsService: Mocked<SheetsService> = fixture.get(SheetsService);
+      approvalDecisionRequestService.requestApprovalDecision.mockResolvedValue({
+        type: 'approved',
+        progPoint: PartyStatus.Cleared,
+      });
+      repository.removeClearedSignup.mockResolvedValue(true);
+      // what the Sheets client rejects with when Google's API is unavailable
+      const sheetError = new Error('503 The service is currently unavailable');
+      sheetsService.upsertSignup.mockRejectedValue(sheetError);
+      const awaiting = partialMock<SignupDocument>({
+        discordId: 'abc123',
+        encounter: Encounter.DSR,
+        username: 'player',
+        status: SignupStatus.PENDING,
+        reviewMessageId: 'messageId',
+        revision: 1,
+      });
+      const message = mockOf<Message<true>>({ id: 'messageId', embeds: [{}] });
+
+      const event = await service['handleApprovedReaction'](
+        awaiting,
+        message,
+        user,
+        partialMock<SettingsDocument>({ spreadsheetId: 'sheet-1' }),
+      );
+
+      expect(event).toBeInstanceOf(SignupApprovedEvent);
+      expect(errorService.captureError).toHaveBeenCalledWith(sheetError);
+      expect(discordService.sendDirectMessage).toHaveBeenCalledWith(
+        user.id,
+        `${SIGNUP_MESSAGES.APPROVAL_SHEET_NOT_UPDATED}\n\nSignup: **${Encounter.DSR}** by **player**`,
+      );
+    });
   });
 
   describe('handleError', () => {

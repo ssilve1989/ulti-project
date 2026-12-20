@@ -17,6 +17,7 @@ import {
   SignupStatus,
 } from '@ulti-project/shared';
 import {
+  DiscordAPIError,
   type Emoji,
   Events,
   Message,
@@ -24,6 +25,7 @@ import {
   type PartialMessage,
   type PartialMessageReaction,
   type PartialUser,
+  RESTJSONErrorCodes,
   User,
 } from 'discord.js';
 import {
@@ -283,10 +285,13 @@ class SignupService implements OnApplicationBootstrap, OnModuleDestroy {
       this.logger.warn(
         `Approval not recorded for signup ${approvedSignup.discordId}-${approvedSignup.encounter}, signup state changed`,
       );
-      await this.discordService.sendDirectMessage(
-        user.id,
-        SIGNUP_MESSAGES.APPROVAL_NOT_RECORDED,
-      );
+      await Promise.all([
+        this.discordService.sendDirectMessage(
+          user.id,
+          SIGNUP_MESSAGES.APPROVAL_NOT_RECORDED,
+        ),
+        this.revertUnrecordedApproval(user, message),
+      ]);
       return undefined;
     }
 
@@ -334,8 +339,9 @@ class SignupService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /**
-   * Writes the approval, unless the signup was reviewed or resubmitted while
-   * the reviewer was deciding.
+   * Writes the approval to Firestore, unless the signup was reviewed or
+   * resubmitted while the reviewer was deciding, then to the spreadsheet.
+   * Firestore goes first so a stale approval never reaches the sheet.
    * @returns whether the approval was recorded
    */
   private async persistApprovedSignup(
@@ -349,32 +355,71 @@ class SignupService implements OnApplicationBootstrap, OnModuleDestroy {
     };
     const { revision } = confirmedSignup;
 
-    // checked before the sheet too, so a stale approval doesn't reach it;
-    // the Firestore write below checks again in its transaction
-    if (!(await this.repository.isAwaitingReviewAt(key, revision))) {
-      return false;
-    }
+    const recorded = hasClearedStatus(confirmedSignup)
+      ? await this.repository.removeClearedSignup(key, revision)
+      : await this.repository.approveSignup(
+          {
+            ...key,
+            partyStatus: confirmedSignup.partyStatus,
+            progPoint: confirmedSignup.progPoint,
+          },
+          user.username,
+          revision,
+        );
 
-    if (settings.spreadsheetId) {
-      await this.sheetsService.upsertSignup(
+    if (recorded && settings.spreadsheetId) {
+      await this.updateSpreadsheet(
         confirmedSignup,
         settings.spreadsheetId,
+        user,
       );
     }
 
-    if (hasClearedStatus(confirmedSignup)) {
-      return await this.repository.removeClearedSignup(key, revision);
-    }
+    return recorded;
+  }
 
-    return await this.repository.approveSignup(
-      {
-        ...key,
-        partyStatus: confirmedSignup.partyStatus,
-        progPoint: confirmedSignup.progPoint,
-      },
-      user.username,
-      revision,
-    );
+  /**
+   * The approval is already recorded, so a failed sheet write is reported and
+   * handed to the reviewer to fix by hand, not undone.
+   */
+  private async updateSpreadsheet(
+    confirmedSignup: ApprovedSignupDocument,
+    spreadsheetId: string,
+    user: User,
+  ): Promise<void> {
+    try {
+      await this.sheetsService.upsertSignup(confirmedSignup, spreadsheetId);
+    } catch (error) {
+      this.errorService.captureError(error);
+      await this.discordService
+        .sendDirectMessage(
+          user.id,
+          `${SIGNUP_MESSAGES.APPROVAL_SHEET_NOT_UPDATED}\n\nSignup: **${confirmedSignup.encounter}** by **${confirmedSignup.username}**`,
+        )
+        .catch((dmError: unknown) => this.errorService.captureError(dmError));
+    }
+  }
+
+  /**
+   * Takes back the reviewer's reaction on an approval that wasn't recorded.
+   * The review message is gone if the player resubmitted, which is fine.
+   */
+  private async revertUnrecordedApproval(
+    user: User,
+    message: Message<true>,
+  ): Promise<void> {
+    try {
+      await this.revertReviewReaction(user, message);
+    } catch (error) {
+      if (
+        !(
+          error instanceof DiscordAPIError &&
+          error.code === RESTJSONErrorCodes.UnknownMessage
+        )
+      ) {
+        this.errorService.captureError(error);
+      }
+    }
   }
 
   private async handleDeclinedReaction(

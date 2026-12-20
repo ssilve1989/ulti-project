@@ -424,11 +424,15 @@ const reviewEmbed = (signup: ShownSignup = {}) => ({
 });
 
 /** How the bot stamps an embed with the reviewer's decision. */
-const decidedBy = (flow: FlowApp, decision: 'Approved' | 'Declined') => ({
+const decidedBy = (
+  flow: FlowApp,
+  decision: 'Approved' | 'Declined',
+  reviewer: { id: string; displayName?: string; username: string } = REVIEWER,
+) => ({
   color: decision === 'Approved' ? Colors.Green : Colors.Red,
   footer: {
-    text: `${decision} by ${REVIEWER.displayName}`,
-    icon_url: avatarUrl(REVIEWER.id),
+    text: `${decision} by ${reviewer.displayName ?? reviewer.username}`,
+    icon_url: avatarUrl(reviewer.id),
   },
   timestamp: isoDateSince(flow.startedAt),
 });
@@ -482,9 +486,12 @@ const approvedReview = (
 });
 
 /** A review the reviewer declined, with their ❌ on it. */
-const declinedReview = (flow: FlowApp) => ({
+const declinedReview = (
+  flow: FlowApp,
+  reviewer: { id: string; displayName?: string; username: string } = REVIEWER,
+) => ({
   location: IN_REVIEW_CHANNEL,
-  reactions: reviewReactions({ declined: [REVIEWER.id] }),
+  reactions: reviewReactions({ declined: [reviewer.id] }),
   deleted: false,
   content: `Declined <@${PLAYER.id}>`,
   embeds: [
@@ -492,7 +499,7 @@ const declinedReview = (flow: FlowApp) => ({
       title: REVIEW_TITLE,
       fields: reviewFields(),
       thumbnail: { url: avatarUrl(PLAYER.id) },
-      ...decidedBy(flow, 'Declined'),
+      ...decidedBy(flow, 'Declined', reviewer),
     },
   ],
   components: [],
@@ -1493,12 +1500,12 @@ describe('Signup lifecycle', () => {
       await reactToReview(flow, SIGNUP_REVIEW_REACTIONS.APPROVED);
       // no reaction for 30 seconds closes the review message's reaction queue
       await vi.advanceTimersByTimeAsync(30_000);
+      vi.useRealTimers();
       await reactToReview(
         flow,
         SIGNUP_REVIEW_REACTIONS.DECLINED,
         OTHER_REVIEWER.id,
       );
-      vi.useRealTimers();
       flow.discord.choose(
         flow.discord.latestDmTo(OTHER_REVIEWER.id),
         DECLINE_REASON,
@@ -1527,6 +1534,14 @@ describe('Signup lifecycle', () => {
     it('leaves the spreadsheet and the player roles alone', ({ flow }) => {
       expect(flow.sheets.writes()).toEqual([]);
       expect(flow.discord.rolesOf(PLAYER.id)).toEqual([]);
+    });
+
+    it("takes back the approving reviewer's reaction from the declined review", ({
+      flow,
+    }) => {
+      expect(flow.discord.channel(REVIEW_CHANNEL).map(shown)).toEqual([
+        declinedReview(flow, OTHER_REVIEWER),
+      ]);
     });
 
     it('tells the approving reviewer the approval was not saved', ({

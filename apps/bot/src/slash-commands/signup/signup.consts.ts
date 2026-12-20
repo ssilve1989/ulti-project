@@ -42,6 +42,8 @@ You can reach out to a coordinator to discuss any issues.
     'No signup was found in the database to correspond to this reaction. Check if you are reacting to a message that has already been handled, like a Cleared post. In those cases the document would be removed. If not please report this error.',
   APPROVAL_NOT_RECORDED:
     'The signup you approved has changed since you reacted, so your approval was not saved. It was either reviewed by someone else or re-submitted, please check the review channel',
+  APPROVAL_SHEET_NOT_UPDATED:
+    'The signup was approved, but the spreadsheet could not be updated. Please add the player to the spreadsheet by hand',
   DECLINE_REASON_NOT_RECORDED:
     'The signup you declined has changed since you reacted, so the reason was not recorded and the user was not notified of the decline. Please check if the signup has been re-submitted',
 } as const;
