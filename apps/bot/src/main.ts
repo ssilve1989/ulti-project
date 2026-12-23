@@ -12,7 +12,7 @@ app.useLogger(logger);
 app.flushLogs();
 app.enableShutdownHooks();
 
-logger.log(`NodeJS Version: ${process.version}`);
+logger.log(`Bun Version: ${process.versions.bun}`);
 
 process.on('unhandledRejection', async (error) => {
   logger.error(error);

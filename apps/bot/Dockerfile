@@ -47,13 +47,17 @@ COPY . .
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
   pnpm install --prod --frozen-lockfile --filter "@ulti-project/bot..."
 
-FROM node:26.13.1-slim AS runner
+# The bot runs on Bun; Node is only used to install, compile and upload sourcemaps.
+FROM oven/bun:1.5.0-slim AS runner
 LABEL fly_launch_runtime="NestJS"
 ENV NODE_ENV="production"
 WORKDIR /usr/src/app
 # pnpm's per-consumer layout: the bot resolves @ulti-project/shared through the
 # symlink in apps/bot/node_modules (-> packages/shared); the .pnpm virtual store
 # under the root node_modules backs every third-party resolution.
+#
+# This layout dates from when the bot ran on Node, whose type stripping required
+# it. Bun has no such restriction, so it could be simplified. The original reason:
 #
 # Why this hand-assembled layout instead of `pnpm deploy` into one self-contained
 # dir: @ulti-project/shared is native-TS — its package "exports" resolve to
@@ -79,4 +83,6 @@ COPY --from=build /usr/src/app/apps/bot/instrumentation.ts ./apps/bot/instrument
 COPY --from=build /usr/src/app/packages/shared/src ./packages/shared/src
 
 EXPOSE 3000
-CMD ["node", "--import", "./apps/bot/instrumentation.ts", "apps/bot/dist/main.js"]
+# --no-env-file: configuration comes only from the environment. Bun would otherwise
+# load any .env in the working directory, and this repo's are encrypted.
+CMD ["bun", "--no-env-file", "--preload", "./apps/bot/instrumentation.ts", "apps/bot/dist/main.js"]

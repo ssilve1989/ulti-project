@@ -237,9 +237,6 @@ catalogs:
     '@sentry/nestjs':
       specifier: ^11.18.0
       version: 11.19.0
-    '@sentry/profiling-node':
-      specifier: ^11.18.0
-      version: 11.19.0
     '@types/node':
       specifier: ^26.6.11
       version: 26.6.11
@@ -380,9 +377,6 @@ importers:
       '@sentry/nestjs':
         specifier: 'catalog:'
         version: 11.19.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(reflect-metadata@0.2.2)(rxjs@7.8.2))
-      '@sentry/profiling-node':
-        specifier: 'catalog:'
-        version: 11.19.0
       '@ulti-project/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -2132,10 +2126,6 @@ packages:
       '@nestjs/common': ^8.0.0 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
       '@nestjs/core': ^8.0.0 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
 
-  '@sentry/node-cpu-profiler@2.4.4':
-    resolution: {integrity: sha512-FaYbFWxEyTTVqXLJccokJCkwx2cTuvTiRaM9kA+O4HbZVT49xYXqSV9cNLI5UqJhgdHiZDhelBd5LB4wj7IIRA==}
-    engines: {node: '>=18'}
-
   '@sentry/node@11.19.0':
     resolution: {integrity: sha512-9iulG8K9B1BNeXUC3R45T+zBy4dUxutADfH6h72Kdk9pFAh3cnMSlfLgeMk6oH7AS0bUtoE6pRwzFC9Oe5j7tw==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
@@ -2145,10 +2135,6 @@ packages:
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
     peerDependencies:
       '@opentelemetry/api': ^1.9.0
-
-  '@sentry/profiling-node@11.19.0':
-    resolution: {integrity: sha512-M3pSPNNxKvCDXT0MTn6J706b/P8WtnGiWes568SoegZy3hzkfRBwASP1c/gJr68fFMOy5sttuTc2Fyug4ey5Gw==}
-    engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
   '@sentry/server-runtime-injection@11.19.0':
     resolution: {integrity: sha512-pscfOb2cXiJUDJ04A7p64dv3KP9xsXl/fG0qlhGZGqAqGTFlTk+jVzevKv3P/aPfPpgNrQWEm4HLJ4PPN5r4mQ==}
@@ -3688,10 +3674,6 @@ packages:
   nock@15.0.7:
     resolution: {integrity: sha512-BH7UHCRo/zHX0PT0oyz6RH0KZwkYo6TiSF5eJ3gg8lrvtSW6aKiNAXTmWUbHxmjMfvvrTT0ygl7/WM15XoAthg==}
     engines: {node: '>=22.20.0'}
-
-  node-abi@3.101.0:
-    resolution: {integrity: sha512-bkb/RkuWCE64eWu1PCh3Fu2pGc9mKRs+kOE+FU2bGHRYlQa86/D321DSATV54AsCQMKz3/xSt9sRgraZTpqdhQ==}
-    engines: {node: '>=10'}
 
   node-domexception@1.0.0:
     resolution: {integrity: sha512-/jKZoMpw0F8GRwl4/eLROPA3cfcXtLApP0QzLmUT/HuPCZWyB7IY9ZrMeKw2O/nFIqPQB3PVM9aYm0F312AXDQ==}
@@ -6116,11 +6098,6 @@ snapshots:
       - rollup
       - webpack
 
-  '@sentry/node-cpu-profiler@2.4.4':
-    dependencies:
-      detect-libc: 2.1.2
-      node-abi: 3.101.0
-
   '@sentry/node@11.19.0':
     dependencies:
       '@opentelemetry/api': 1.10.0
@@ -6139,16 +6116,6 @@ snapshots:
       '@opentelemetry/api': 1.10.0
       '@sentry/conventions': 0.36.0
       '@sentry/core': 11.19.0
-
-  '@sentry/profiling-node@11.19.0':
-    dependencies:
-      '@sentry/conventions': 0.36.0
-      '@sentry/core': 11.19.0
-      '@sentry/node': 11.19.0
-      '@sentry/node-cpu-profiler': 2.4.4
-    transitivePeerDependencies:
-      - rollup
-      - webpack
 
   '@sentry/server-runtime-injection@11.19.0':
     dependencies:
@@ -7699,10 +7666,6 @@ snapshots:
       '@mswjs/interceptors': 0.45.14(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
-
-  node-abi@3.101.0:
-    dependencies:
-      semver: 7.8.5
 
   node-domexception@1.0.0: {}
 
