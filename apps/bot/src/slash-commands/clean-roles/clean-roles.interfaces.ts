@@ -26,8 +26,7 @@ interface UnremovableDryRunRoleResult extends BaseRoleResult {
 }
 
 export type DryRunRoleResult =
-  | RemovableDryRunRoleResult
-  | UnremovableDryRunRoleResult;
+  RemovableDryRunRoleResult | UnremovableDryRunRoleResult;
 
 export interface NormalRoleResult extends BaseRoleResult {
   failedRemovals: number;

@@ -93,8 +93,7 @@ export interface DeclinedSignupDocument extends SignupDocumentBase {
 
 /** A signup a reviewer has yet to decide on */
 export type AwaitingReviewSignupDocument =
-  | PendingSignupDocument
-  | UpdatePendingSignupDocument;
+  PendingSignupDocument | UpdatePendingSignupDocument;
 
 export type SignupDocument =
   | AwaitingReviewSignupDocument

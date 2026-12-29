@@ -26,9 +26,7 @@ export const SETTINGS_VIEW_PROG_POINT_ROLES_BUTTON_ID =
 export const SETTINGS_VIEW_ENCOUNTER_SELECT_ID = 'settingsViewEncounterSelect';
 
 export type SettingsViewSection =
-  | 'overview'
-  | 'encounterRoles'
-  | 'progPointRoles';
+  'overview' | 'encounterRoles' | 'progPointRoles';
 
 const EMBED_FIELD_VALUE_LIMIT = 1024;
 const EMBED_DESCRIPTION_LIMIT = 4096;
