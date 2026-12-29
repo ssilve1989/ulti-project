@@ -262,8 +262,8 @@ catalogs:
       specifier: ^14.28.1
       version: 14.28.1
     firebase-admin:
-      specifier: ^14.5.1
-      version: 14.5.1
+      specifier: ^14.7.0
+      version: 14.7.0
     graphql:
       specifier: ^17.1.0
       version: 17.1.0
@@ -394,7 +394,7 @@ importers:
         version: 14.28.1
       firebase-admin:
         specifier: 'catalog:'
-        version: 14.5.1(supports-color@7.2.0)
+        version: 14.7.0(supports-color@7.2.0)
       graphql:
         specifier: 'catalog:'
         version: 17.1.0
@@ -473,7 +473,7 @@ importers:
         version: 15.1.0
       firebase-admin:
         specifier: 'catalog:'
-        version: 14.5.1(supports-color@7.2.0)
+        version: 14.7.0(supports-color@7.2.0)
       graphql-request:
         specifier: 'catalog:'
         version: 7.4.0(graphql@16.15.0)
@@ -498,7 +498,7 @@ importers:
     dependencies:
       firebase-admin:
         specifier: 'catalog:'
-        version: 14.5.1(supports-color@7.2.0)
+        version: 14.7.0(supports-color@7.2.0)
 
 packages:
 
@@ -2913,8 +2913,8 @@ packages:
     resolution: {integrity: sha512-6jvvn/12IC4quLBL1KNokxC7wWTvYncaVUYSoxWw7YykPLuRrnv4qdHcSOywOI5RpkOVGeQRtWM8/q+G6W6qfQ==}
     engines: {node: '>= 8'}
 
-  firebase-admin@14.5.1:
-    resolution: {integrity: sha512-3NSWRREeFCET2tyiOd0ENvRFdagi9voBRGCiNbGSIRbwuMJh2Eh/dcmItNWd82rcqd+fyW5/77/oZOZxC27/sA==}
+  firebase-admin@14.7.0:
+    resolution: {integrity: sha512-DRBwkLPCNl+mTzRH+GDnifFbFCC55qK/zI3du+ysjRjxahGPFTokHUcsCk47yxwBct4H85WdF9DaNQMqYn75LQ==}
     engines: {node: '>=22'}
 
   flatted@3.4.4:
@@ -6863,7 +6863,7 @@ snapshots:
       micromatch: 4.0.8
       resolve-dir: 1.0.1
 
-  firebase-admin@14.5.1(supports-color@7.2.0):
+  firebase-admin@14.7.0(supports-color@7.2.0):
     dependencies:
       '@fastify/busboy': 3.2.4
       '@firebase/database-compat': 2.1.7
