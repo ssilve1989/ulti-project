@@ -50,7 +50,7 @@ catalog:
   commitizen: ^4.3.2
   cron: ^4.4.2
   discord.js: ^14.28.1
-  firebase-admin: ^14.5.1
+  firebase-admin: ^14.7.0
   graphql: ^17.1.0
   graphql-request: ^7.4.0
   knip: ^6.50.0
