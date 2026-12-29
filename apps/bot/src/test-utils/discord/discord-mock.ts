@@ -620,7 +620,11 @@ export class DiscordMock {
         message: message.toMessage<true>(),
       }),
       this.views.user(userId),
-      { type: ReactionType.Normal, burst: false },
+      {
+        type: ReactionType.Normal,
+        burst: false,
+        messageAuthorId: message.authorId,
+      },
     );
   }
 
